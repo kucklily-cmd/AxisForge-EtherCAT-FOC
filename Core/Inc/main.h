@@ -101,7 +101,7 @@ void Error_Handler(void);
 
 /* USER CODE BEGIN Private defines */
 /**
-  * @brief iRDT Driver Hardware version number V1.4.0
+  * @brief iRDT-EtherCAT-FOC Hardware version number V1.4.0
   */
 #define USER_HW_VERSION_MAIN   (0x01U) /*!< [31:24] main version */
 #define USER_HW_VERSION_SUB1   (0x04U) /*!< [23:16] sub1 version */
@@ -112,7 +112,7 @@ void Error_Handler(void);
                                |(USER_HW_VERSION_SUB2 << 8 )\
                                |(USER_HW_VERSION_RC))
 /**
-  * @brief iRDT Driver Software version number V1.2.0
+  * @brief iRDT-EtherCAT-FOC Software version number V1.2.0
   */                               
 #define USER_SW_VERSION_MAIN   (0x01U) /*!< [31:24] main version */
 #define USER_SW_VERSION_SUB1   (0x02U) /*!< [23:16] sub1 version */
@@ -123,7 +123,7 @@ void Error_Handler(void);
                                |(USER_SW_VERSION_SUB2 << 8 )\
                                |(USER_SW_VERSION_RC))
 /**
-  * @brief iRDT Driver Matlab version number V1.2.0
+  * @brief iRDT-EtherCAT-FOC Matlab version number V1.2.0
   */ 
 #define MATLAB_SOFTWARE_VERSION        "9.5 (R2021a) 14-Nov-2020"
 

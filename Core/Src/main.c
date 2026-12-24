@@ -504,7 +504,7 @@ void PrintfLogo(void)
 	debug_print("HW-Version:   V%d.%d.%d\r\n",USER_HW_VERSION_MAIN,USER_HW_VERSION_SUB1,USER_HW_VERSION_SUB2);
     debug_print("SW-Version:   V%d.%d.%d\r\n",USER_SW_VERSION_MAIN,USER_SW_VERSION_SUB1,USER_SW_VERSION_SUB2);
     debug_print("Motor Select: %s\r\n", MOTOR_NAME);
-    debug_print("Current Project is <<iRDT_Driver_BareMetal_EtherCAT>>\r\n");
+    debug_print("Current Project is <<iRDT-EtherCAT-FOC>>\r\n");
     debug_print("--------------Copyright:   (C) 2026 iRobotTribe--------------\r\n\r\n");
 }
 /**
