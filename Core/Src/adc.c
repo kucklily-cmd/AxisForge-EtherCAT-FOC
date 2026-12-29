@@ -27,7 +27,6 @@
 ADC_HandleTypeDef hadc1;
 ADC_HandleTypeDef hadc2;
 DMA_HandleTypeDef hdma_adc2;
-uint16_t adc2_dma_value[ANOLOG_SAMPLES][ANOLOG_CHANNELS];
 
 /* ADC1 init function */
 void MX_ADC1_Init(void)
@@ -52,7 +51,7 @@ void MX_ADC1_Init(void)
   hadc1.Init.DataAlign = ADC_DATAALIGN_RIGHT;
   hadc1.Init.GainCompensation = 0;
   hadc1.Init.ScanConvMode = ADC_SCAN_ENABLE;
-  hadc1.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  hadc1.Init.EOCSelection = ADC_EOC_SEQ_CONV; /* JEOS: all three JDRs ready */
   hadc1.Init.LowPowerAutoWait = DISABLE;
   hadc1.Init.ContinuousConvMode = DISABLE;
   hadc1.Init.NbrOfConversion = 1;
@@ -133,15 +132,15 @@ void MX_ADC2_Init(void)
   /** Common config
   */
   hadc2.Instance = ADC2;
-  hadc2.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV4;//170MHz/4=42.5Mz
+  hadc2.Init.ClockPrescaler = ADC_CLOCK_ASYNC_DIV4; /* ADC 时钟为 42.5 MHz */
   hadc2.Init.Resolution = ADC_RESOLUTION_12B;
   hadc2.Init.DataAlign = ADC_DATAALIGN_RIGHT;
   hadc2.Init.GainCompensation = 0;
   hadc2.Init.ScanConvMode = ADC_SCAN_ENABLE;
   hadc2.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
   hadc2.Init.LowPowerAutoWait = DISABLE;
-  hadc2.Init.ContinuousConvMode = ENABLE;
-  hadc2.Init.NbrOfConversion = ANOLOG_CHANNELS;//6
+  hadc2.Init.ContinuousConvMode = DISABLE;
+  hadc2.Init.NbrOfConversion = 2;
   hadc2.Init.DiscontinuousConvMode = DISABLE;
   hadc2.Init.ExternalTrigConv = ADC_SOFTWARE_START;
   hadc2.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
@@ -155,55 +154,33 @@ void MX_ADC2_Init(void)
 
   /** Configure Regular Channel
   */
-  sConfig.Channel = ADC_CHANNEL_6;//Phase A voltage
+  /* 双 NTC 由前台软件启动单次扫描，PC5 母线仅保留 TIM1 注入组。 */
+  sConfig.Channel = ADC_CHANNEL_9;
   sConfig.Rank = ADC_REGULAR_RANK_1;
-  sConfig.SamplingTime = ADC_SAMPLETIME_47CYCLES_5;
+  sConfig.SamplingTime = ADC_SAMPLETIME_247CYCLES_5;
   sConfig.SingleDiff = ADC_SINGLE_ENDED;
   sConfig.OffsetNumber = ADC_OFFSET_NONE;
-  sConfig.Offset = 0;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  
-  sConfig.Channel = ADC_CHANNEL_7;//Phase B voltage
+  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK) Error_Handler();
+  sConfig.Channel = ADC_CHANNEL_12;
   sConfig.Rank = ADC_REGULAR_RANK_2;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  
-  sConfig.Channel = ADC_CHANNEL_8;//Phase C voltage
-  sConfig.Rank = ADC_REGULAR_RANK_3;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  
-  sConfig.Channel = ADC_CHANNEL_9;//Motor NTC
-  sConfig.Rank = ADC_REGULAR_RANK_4;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  
-  sConfig.Channel = ADC_CHANNEL_11;//Vbus
-  sConfig.Rank = ADC_REGULAR_RANK_5;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  
-  sConfig.Channel = ADC_CHANNEL_12;//Driver NTC
-  sConfig.Rank = ADC_REGULAR_RANK_6;
-  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  
+  if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK) Error_Handler();
 
   /* USER CODE BEGIN ADC2_Init 2 */
-    HAL_ADC_Start_DMA(&hadc2, (uint32_t *)adc2_dma_value, ANOLOG_LENGTH);
+  /* ADC2 规则组用于温度监测，注入组与 ADC1 同步触发，读取 IN11 母线电压。
+   * ADC2 需要 24.5 + 12.5 个周期，短于 ADC1 三相顺序转换的 3 × (2.5 + 12.5) 个周期。 */
+  ADC_InjectionConfTypeDef bus = {0};
+  bus.InjectedChannel = ADC_CHANNEL_11;
+  bus.InjectedRank = ADC_INJECTED_RANK_1;
+  bus.InjectedSamplingTime = ADC_SAMPLETIME_24CYCLES_5;
+  bus.InjectedSingleDiff = ADC_SINGLE_ENDED;
+  bus.InjectedOffsetNumber = ADC_OFFSET_NONE;
+  bus.InjectedNbrOfConversion = 1;
+  bus.ExternalTrigInjecConv = ADC_EXTERNALTRIGINJEC_T1_CC4;
+  bus.ExternalTrigInjecConvEdge = ADC_EXTERNALTRIGINJECCONV_EDGE_RISING;
+  if (HAL_ADCEx_InjectedConfigChannel(&hadc2, &bus) != HAL_OK ||
+      HAL_ADCEx_Calibration_Start(&hadc2, ADC_SINGLE_ENDED) != HAL_OK) Error_Handler();
+  bsp_adc_temperature_init();
+  if (HAL_ADCEx_InjectedStart(&hadc2) != HAL_OK) Error_Handler();
   /* USER CODE END ADC2_Init 2 */
 
 }
@@ -243,7 +220,7 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* adcHandle)
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
     /* ADC1 interrupt Init */
-    HAL_NVIC_SetPriority(ADC1_2_IRQn, 5, 0);
+    HAL_NVIC_SetPriority(ADC1_2_IRQn, 0, 0);
     HAL_NVIC_EnableIRQ(ADC1_2_IRQn);
   /* USER CODE BEGIN ADC1_MspInit 1 */
 

@@ -478,12 +478,10 @@ void COE_ObjInit(void)
 
     /* the subindex 4 contains the supported synchronization types */
 
-    sSyncManOutPar.u16SyncTypesSupported    = SYNCTYPE_FREERUNSUPP            /* ECAT FreeRun Mode is supported */
+    sSyncManOutPar.u16SyncTypesSupported    = 0 /* SM2 / SYNC0 only */
                                               | SYNCTYPE_TIMESVARIABLE        /* the execution times depend on the connected modules */
                                               | SYNCTYPE_SYNCHRONSUPP         /* ECAT Synchron Mode is supported */
                                               | SYNCTYPE_DCSYNC0SUPP          /* DC Sync0 Mode is supported */
-                                              | SYNCTYPE_DCSYNC1SUPP          /* DC Sync1 Mode is supported */
-                                              | SYNCTYPE_SUBCYCLESUPP         /*Subordinated application cycles supported*/
     ;
 
     /* subindex 5 contains the minimum cycle time the slave is able to support,
@@ -719,7 +717,7 @@ UINT16 COE_ObjDictionaryInit(void)
 
     if(result != 0)
         return result;
-    if(ApplicationObjDic != NULL)
+    /* AxisForge 在链接时使用静态应用对象字典。 */
     {
         result = AddObjectsToObjDictionary((TOBJECT OBJMEM *) ApplicationObjDic);
     }

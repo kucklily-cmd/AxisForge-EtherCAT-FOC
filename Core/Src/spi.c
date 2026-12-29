@@ -32,7 +32,7 @@ void MX_SPI1_Init(void)
 {
 
   /* USER CODE BEGIN SPI1_Init 0 */
-    //used for Encoder
+    /* 读取电机端 MT6701 磁编码器 */
   /* USER CODE END SPI1_Init 0 */
 
   /* USER CODE BEGIN SPI1_Init 1 */
@@ -41,11 +41,11 @@ void MX_SPI1_Init(void)
   hspi1.Instance = SPI1;
   hspi1.Init.Mode = SPI_MODE_MASTER;
   hspi1.Init.Direction = SPI_DIRECTION_2LINES_RXONLY;
-  hspi1.Init.DataSize = SPI_DATASIZE_8BIT;//SPI_DATASIZE_12BIT;//12bit read two times?
+  hspi1.Init.DataSize = SPI_DATASIZE_8BIT; /* 每次读取 8 位，三个字节组成一帧 */
   hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi1.Init.CLKPhase = SPI_PHASE_2EDGE;
   hspi1.Init.NSS = SPI_NSS_SOFT;
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_32;//1170/64=2.65MHz,70MHz/32=5.3MHz
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_32; /* 170 MHz 经 32 分频得到 5.3125 MHz */
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
@@ -66,7 +66,7 @@ void MX_SPI3_Init(void)
 {
 
   /* USER CODE BEGIN SPI3_Init 0 */
-    //used for EtherCAT
+    /* 连接 LAN9252 从站控制器 */
   /* USER CODE END SPI3_Init 0 */
 
   /* USER CODE BEGIN SPI3_Init 1 */
@@ -79,7 +79,7 @@ void MX_SPI3_Init(void)
   hspi3.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi3.Init.CLKPhase = SPI_PHASE_1EDGE;
   hspi3.Init.NSS = SPI_NSS_SOFT;
-  hspi3.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16;//170/64=2.65MHz,170/16=10.6MHz
+  hspi3.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16; /* 170 MHz 经 16 分频得到 10.625 MHz */
   hspi3.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi3.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi3.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;

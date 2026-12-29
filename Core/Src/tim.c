@@ -24,9 +24,9 @@
 
 /* USER CODE END 0 */
 
-TIM_HandleTypeDef htim1;//motor PWM
-TIM_HandleTypeDef htim2;//EtherCAT timer
-TIM_HandleTypeDef htim7;//FreeRTOS
+TIM_HandleTypeDef htim1; /* 电机三相 PWM */
+TIM_HandleTypeDef htim2; /* EtherCAT 协议栈定时器 */
+TIM_HandleTypeDef htim7; /* 预留定时器，当前裸机主循环未启动此通道 */
 
 /* TIM1 init function */
 void MX_TIM1_Init(void)
@@ -47,7 +47,7 @@ void MX_TIM1_Init(void)
   htim1.Instance = TIM1;
   htim1.Init.Prescaler = 1-1;//170MHz
   htim1.Init.CounterMode = TIM_COUNTERMODE_CENTERALIGNED1;
-  htim1.Init.Period = HALF_PWM_PERIOD_CYCLES;//4250 20KHz=50us
+  htim1.Init.Period = HALF_PWM_PERIOD_CYCLES; /* 中心对齐，上下计数共 8500 个时钟，载波周期 50 μs */
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV2;
   htim1.Init.RepetitionCounter = 1;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -175,7 +175,7 @@ void MX_TIM7_Init(void)
   htim7.Instance = TIM7;
   htim7.Init.Prescaler = 170-1;//1MHz=1us
   htim7.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim7.Init.Period = 999-1;//20KHz=100us
+  htim7.Init.Period = 999-1; /* 按 1 MHz 计数，周期为 999 μs */
   htim7.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_Base_Init(&htim7) != HAL_OK)
   {

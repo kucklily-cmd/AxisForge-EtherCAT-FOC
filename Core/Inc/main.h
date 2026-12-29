@@ -57,6 +57,20 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+/* 纯采样调试模式仅开放采样与参数服务，禁止电机输出。 */
+/* 仅经硬件审查并核准参数后才允许置 1。未确认时提供诊断与无励磁标定。 */
+#ifndef AXIS_PROTECTION_CONFIRMED
+#define AXIS_PROTECTION_CONFIRMED 0
+#endif
+#ifndef AXIS_USE_IWDG
+#define AXIS_USE_IWDG 0
+#endif
+#ifndef AXIS_USE_HW_TRIP
+#define AXIS_USE_HW_TRIP 0
+#endif
+#ifndef AXIS_SENSE_ONLY
+#define AXIS_SENSE_ONLY 0
+#endif
 #define PWM_FREQUENCY 20000
 #define TIMER1_CLK_MHz 170
 #define PWM_PERIOD_CYCLES (uint16_t)((TIMER1_CLK_MHz * (uint32_t) 1000000u / ((uint32_t) (PWM_FREQUENCY))) & 0xFFFE) //8500
@@ -101,35 +115,33 @@ void Error_Handler(void);
 
 /* USER CODE BEGIN Private defines */
 /**
-  * @brief AxisForge-EtherCAT-FOC Hardware version number V1.4.0
+  * @brief AxisForge-EtherCAT-FOC 硬件版本 V1.4.0
   */
-#define USER_HW_VERSION_MAIN   (0x01U) /*!< [31:24] main version */
-#define USER_HW_VERSION_SUB1   (0x04U) /*!< [23:16] sub1 version */
-#define USER_HW_VERSION_SUB2   (0x00U) /*!< [15:8]  sub2 version */
-#define USER_HW_VERSION_RC     (0x00U) /*!< [7:0]  release candidate */
+#define USER_HW_VERSION_MAIN   (0x01U) /*!< [31:24] 主版本号 */
+#define USER_HW_VERSION_SUB1   (0x04U) /*!< [23:16] 次版本号 */
+#define USER_HW_VERSION_SUB2   (0x00U) /*!< [15:8]  修订号 */
+#define USER_HW_VERSION_RC     (0x00U) /*!< [7:0]  候选版本号 */
 #define USER_HW_VERSION        ((USER_HW_VERSION_MAIN << 24)\
                                |(USER_HW_VERSION_SUB1 << 16)\
                                |(USER_HW_VERSION_SUB2 << 8 )\
                                |(USER_HW_VERSION_RC))
 /**
-  * @brief AxisForge-EtherCAT-FOC Software version number V1.2.0
+  * @brief AxisForge-EtherCAT-FOC 固件版本 V1.2.0
   */                               
-#define USER_SW_VERSION_MAIN   (0x01U) /*!< [31:24] main version */
-#define USER_SW_VERSION_SUB1   (0x02U) /*!< [23:16] sub1 version */
-#define USER_SW_VERSION_SUB2   (0x00U) /*!< [15:8]  sub2 version */
-#define USER_SW_VERSION_RC     (0x00U) /*!< [7:0]  release candidate */
+#define USER_SW_VERSION_MAIN   (0x01U) /*!< [31:24] 主版本号 */
+#define USER_SW_VERSION_SUB1   (0x02U) /*!< [23:16] 次版本号 */
+#define USER_SW_VERSION_SUB2   (0x00U) /*!< [15:8]  修订号 */
+#define USER_SW_VERSION_RC     (0x00U) /*!< [7:0]  候选版本号 */
 #define USER_SW_VERSION        ((USER_SW_VERSION_MAIN << 24)\
                                |(USER_SW_VERSION_SUB1 << 16)\
                                |(USER_SW_VERSION_SUB2 << 8 )\
                                |(USER_SW_VERSION_RC))
-/**
-  * @brief AxisForge-EtherCAT-FOC Matlab version number V1.2.0
-  */ 
-#define MATLAB_SOFTWARE_VERSION        "9.5 (R2021a) 14-Nov-2020"
 
 #define MOTOR_D2208         (1U)
 #define MOTOR_D4006         (2U) 
+#ifndef USER_MOTOR
 #define USER_MOTOR          (MOTOR_D2208)
+#endif
 
 #if (USER_MOTOR == MOTOR_D2208)
 #define MOTOR_NAME  "D2208"

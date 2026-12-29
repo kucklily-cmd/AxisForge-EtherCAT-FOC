@@ -22,6 +22,7 @@
 #include "stm32g4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "axis_board.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -56,14 +57,13 @@
 
 /* External variables --------------------------------------------------------*/
 extern ADC_HandleTypeDef hadc1;
-extern TIM_HandleTypeDef htim1;//motor pwm
-extern TIM_HandleTypeDef htim2;//ethercat
-extern TIM_HandleTypeDef htim7;//canopen
+extern TIM_HandleTypeDef htim1; /* 电机三相 PWM */
+extern TIM_HandleTypeDef htim2; /* EtherCAT 协议栈定时器 */
+extern TIM_HandleTypeDef htim7; /* 预留定时器 */
 extern DMA_HandleTypeDef hdma_usart3_tx;
 extern DMA_HandleTypeDef hdma_adc2;
 extern UART_HandleTypeDef huart3;
 extern TIM_HandleTypeDef htim6;
-extern FDCAN_HandleTypeDef hfdcan2;
 /* USER CODE BEGIN EV */
 
 /* USER CODE END EV */
@@ -77,6 +77,7 @@ extern FDCAN_HandleTypeDef hfdcan2;
 void NMI_Handler(void)
 {
   /* USER CODE BEGIN NonMaskableInt_IRQn 0 */
+  if (__HAL_RCC_TIM1_IS_CLK_ENABLED()) TIM1->BDTR &= ~TIM_BDTR_MOE;
 
   /* USER CODE END NonMaskableInt_IRQn 0 */
   /* USER CODE BEGIN NonMaskableInt_IRQn 1 */
@@ -92,6 +93,7 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
+  if (__HAL_RCC_TIM1_IS_CLK_ENABLED()) TIM1->BDTR &= ~TIM_BDTR_MOE;
 
   /* USER CODE END HardFault_IRQn 0 */
   while (1)
@@ -107,6 +109,7 @@ void HardFault_Handler(void)
 void MemManage_Handler(void)
 {
   /* USER CODE BEGIN MemoryManagement_IRQn 0 */
+  if (__HAL_RCC_TIM1_IS_CLK_ENABLED()) TIM1->BDTR &= ~TIM_BDTR_MOE;
 
   /* USER CODE END MemoryManagement_IRQn 0 */
   while (1)
@@ -122,6 +125,7 @@ void MemManage_Handler(void)
 void BusFault_Handler(void)
 {
   /* USER CODE BEGIN BusFault_IRQn 0 */
+  if (__HAL_RCC_TIM1_IS_CLK_ENABLED()) TIM1->BDTR &= ~TIM_BDTR_MOE;
 
   /* USER CODE END BusFault_IRQn 0 */
   while (1)
@@ -137,6 +141,7 @@ void BusFault_Handler(void)
 void UsageFault_Handler(void)
 {
   /* USER CODE BEGIN UsageFault_IRQn 0 */
+  if (__HAL_RCC_TIM1_IS_CLK_ENABLED()) TIM1->BDTR &= ~TIM_BDTR_MOE;
 
   /* USER CODE END UsageFault_IRQn 0 */
   while (1)
@@ -171,7 +176,7 @@ void DebugMon_Handler(void)
   */
 void EXTI4_IRQHandler(void)
 {
-  /* USER CODE BEGIN EXTI4_IRQn 0 */
+  axis_exti_start = DWT->CYCCNT;
 
   /* USER CODE END EXTI4_IRQn 0 */
   HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_4);
@@ -185,11 +190,11 @@ void EXTI4_IRQHandler(void)
   */
 void EXTI9_5_IRQHandler(void)
 {
-  /* USER CODE BEGIN EXTI9_5_IRQn 0 */
+  axis_exti_start = DWT->CYCCNT;
 
   /* USER CODE END EXTI9_5_IRQn 0 */
-  HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_5);//sync0
-  HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_6);//sync1
+  HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_5); /* 分布式时钟 SYNC0 */
+  HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_6); /* 分布式时钟 SYNC1 */
   /* USER CODE BEGIN EXTI9_5_IRQn 1 */
 
   /* USER CODE END EXTI9_5_IRQn 1 */
@@ -229,10 +234,13 @@ void DMA1_Channel2_IRQHandler(void)
 void ADC1_2_IRQHandler(void)
 {
   /* USER CODE BEGIN ADC1_2_IRQn 0 */
+  /* 从中断入口计时，包含 HAL 分发和整个采样回调。CCR 写入时刻由板级另行记录。 */
+  axis_irq_start = DWT->CYCCNT;
 
   /* USER CODE END ADC1_2_IRQn 0 */
   HAL_ADC_IRQHandler(&hadc1);
   /* USER CODE BEGIN ADC1_2_IRQn 1 */
+  axis_irq_timing(axis_irq_start);
 
   /* USER CODE END ADC1_2_IRQn 1 */
 }
@@ -262,7 +270,7 @@ void TIM2_IRQHandler(void)
   /* USER CODE END TIM2_IRQn 0 */
 
   /* USER CODE BEGIN TIM2_IRQn 1 */
-  extern void ECAT_TIM_CallBack(void);//ethercat timer interrupt
+  extern void ECAT_TIM_CallBack(void); /* EtherCAT 毫秒定时回调 */
   ECAT_TIM_CallBack();
   /* USER CODE END TIM2_IRQn 1 */
 }
@@ -310,19 +318,7 @@ void USART3_IRQHandler(void)
   /* USER CODE END USART3_IRQn 1 */
 }
 
-/**
-  * @brief This function handles FDCAN2 global interrupt.
-  */
-void FDCAN2_IT0_IRQHandler(void)
-{
-  /* USER CODE BEGIN FDCAN2 0 */
 
-  /* USER CODE END FDCAN2 0 */
-  HAL_FDCAN_IRQHandler(&hfdcan2);
-  /* USER CODE BEGIN FDCAN2 1 */
-
-  /* USER CODE END FDCAN2 1 */
-}
 /* USER CODE BEGIN 1 */
 
 /* USER CODE END 1 */

@@ -191,6 +191,7 @@ V4.00 ECAT 7: The return values for the AL-StatusCode were changed to UINT16
 
 //#include "el9800appl.h"
 #include "cia402appl.h"
+#include "axis_board.h"
 
 /*--------------------------------------------------------------------------------------
 ------
@@ -331,10 +332,13 @@ void DisableSyncManChannel(UINT8 channel)
     HW_EscWriteWord(smStatus,Offset);
     
     /*wait until SyncManager is disabled*/
-    do
-    {
-        HW_EscReadWord(smStatus, Offset);
-    }while(!(smStatus & SM_SETTING_PDI_DISABLE));
+    /* ESC 异常不得阻塞主循环。应用层独立关断并要求重新初始化。 */
+    for (unsigned retry=0; retry<16 && !axis_esc_fault; ++retry) {
+        HW_EscReadWord(smStatus,Offset);
+        if ((smStatus & SM_SETTING_PDI_DISABLE)) return;
+    }
+    ++axis_bus.csr_errors;
+    axis_esc_fault=1;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -354,11 +358,13 @@ void EnableSyncManChannel(UINT8 channel)
     HW_EscWriteWord(smStatus,Offset);
     
     /*wait until SyncManager is enabled*/
-    do
-    {
+    /* ESC 异常不得阻塞主循环。应用层独立关断并要求重新初始化。 */
+    for (unsigned retry=0; retry<16 && !axis_esc_fault; ++retry) {
         HW_EscReadWord(smStatus,Offset);
-
-    }while((smStatus & SM_SETTING_PDI_DISABLE));
+        if (!(smStatus & SM_SETTING_PDI_DISABLE)) return;
+    }
+    ++axis_bus.csr_errors;
+    axis_esc_fault=1;
 }
 /*ECATCHANGE_END(V5.11) HW1*/
 
@@ -930,7 +936,7 @@ UINT16 StartInputHandler(void)
         sSyncManOutPar.u32Sync0CycleTime = (UINT32)cycleTimeSync0;
 
 /*ECATCHANGE_START(V5.11) ECAT4*/
-        sSyncManInPar.u32Sync0CycleTime = (UINT16)cycleTimeSync0;
+        sSyncManInPar.u32Sync0CycleTime = (UINT32)cycleTimeSync0;
 /*ECATCHANGE_END(V5.11) ECAT4*/
     }
 
@@ -1316,6 +1322,9 @@ void BackToInitTransition(void)
 *////////////////////////////////////////////////////////////////////////////////////////
 void SetALStatus(UINT8 alStatus, UINT16 alStatusCode)
 {
+    axis_bus.al_state = alStatus;
+    axis_bus.al_code = alStatusCode;
+    if (alStatus != STATE_OP && alStatusCode) axis_net_leave(BUS_TIMEOUT);
     UINT16 Value = alStatusCode;
 
     /*update global status variable if required*/

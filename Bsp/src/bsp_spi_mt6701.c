@@ -1,172 +1,99 @@
-/*************************************************************************************************
-*   File Name            : bsp_spi_mt6701.c
-*   File Descriptions    : board support package for mt6701 motor encoder
-*   Kernel Architecture  : Cortex-M4
-*   MCU Series           : STM32G474
-*
-*   (c) Copyright 2026-2036 iRobotTribe Technology Co.,Ltd.
-*   All Rights Reserved.
-*
-*   iRobotTribe Confidential. This software is owned or controlled by iRobotTribe and may only be
-*   used strictly in accordance with the applicable license terms. By expressly
-*   accepting such terms or by downloading, installing, activating and/or otherwise
-*   using the software, you are agreeing that you have read, and that you agree to
-*   comply with and are bound by, such license terms. If you do not agree to be
-*   bound by the applicable license terms, then you may not retain, install,
-*   activate or otherwise use the software.
-*
-*   Revision History:
-*
-*   Version     Date          Author           Descriptions
-*   ---------   ----------    ------------     ---------------
-*   0.0.1       2026-3-17     iRobotTribe       First version;
-
-*************************************************************************************************/
+/**
+ * @file   bsp_spi_mt6701.c
+ * @brief  MT6701 的 SPI1 限时接收
+ */
 #include "bsp_spi_mt6701.h"
 #include "spi.h"
 
-#define MT6701_CS_LOW()					GPIOD->BSRR = ((uint32_t)GPIO_PIN_2 << 16U) 
-#define MT6701_CS_HIGH()				GPIOD->BSRR = GPIO_PIN_2
+#define MT6701_CS_LOW() GPIOD->BSRR = ((uint32_t)GPIO_PIN_2 << 16U)
+#define MT6701_CS_HIGH() GPIOD->BSRR = GPIO_PIN_2
 
-volatile SpiSensor_Typedef mt6701_sensor = {0};
-/*
-*********************************************************************************************************
- * 函 数 名: calculate_crc
- * 功能说明: 校验读取的原始数据是否正确。
- * 形    参: data: 原始数据。
- * 返 回 值: crc计算结果。
- * 说    明: 单次输入6bit数据。
-*********************************************************************************************************
-*/
-uint8_t calculate_crc(uint32_t data)
+/* SPI1 只收模式，5.3125 MHz 下 24 位约需 4.52 μs。另设轮询上限，避免计时器停转后无限等待。 */
+#define MT6701_TIMEOUT_US 10U
+#define MT6701_POLL_LIMIT 128U
+#define MT6701_SPI_ERRORS (SPI_SR_OVR | SPI_SR_MODF | SPI_SR_FRE)
+
+/**
+ * @brief  计算一次 SPI 事务内经过的时间。
+ * @param[in] start   TIM6 起始计数
+ * @return 返回微秒数，允许计数器回绕一次。
+ */
+static uint32_t elapsed_since(uint32_t start)
 {
-  uint8_t crc = 0;
-  uint32_t polynomial = 0x43; // (X^6 + X + 1)多项式
-
-  // (D[13:0] 和 Mg[3:0])
-  for (int i = 17; i >= 0; i--)
-  {
-    uint8_t bit = (data >> i) & 1;
-    crc <<= 1;
-    if ((crc >> 6) ^ bit)
-    {
-      crc ^= polynomial;
-    }
-    crc &= 0x3F;//6bit crc
-  }
-  return crc;
-}
-/*
-*********************************************************************************************************
- * 函 数 名: bsp_spi_mt6701_get
- * 功能说明: 通过SPI从MT6701获取角度数据。
- * 形    参: none。
- * 返 回 值: 0: 成功，1: 失败。
- * 说    明: 读取数据并进行CRC校验，最多尝试3次。校验失败返回错误。
-*********************************************************************************************************
-*/
-static uint8_t bsp_spi_mt6701_get(void)
-{
-	uint8_t data_r[3]={0};
-    
-	// 尝试最多3次读取数据，直到CRC校验通过
-	for (uint8_t i = 0; i < 3; i++)
-	{
-		MT6701_CS_LOW();  // 使能片选
-        if(HAL_SPI_Receive(&hspi1,data_r,3,10) != HAL_OK)
-        {
-            return 1;  // 失败
-        }
-		MT6701_CS_HIGH();  // 禁能片选
-
-		// 合并接收到的数据
-		mt6701_sensor.data_raw.value = (uint32_t)(data_r[0]<<16 | data_r[1]<<8 | data_r[2]);
-		/* 没有检测到磁信号 */
-		if (mt6701_sensor.data_raw.value == 0x0000)
-		{
-			return 1;  // 失败
-		}
-		// CRC校验
-		if (calculate_crc(mt6701_sensor.data_raw.value>>6) == mt6701_sensor.data_raw.bitfield.crc_result)
-		{
-			break;  // 校验通过，退出循环
-		}
-	}
-    return 0;  // 成功
+    uint32_t now = TIM6->CNT;
+    return (now >= start) ? now - start : now + 1000U - start;
 }
 
-
-void bsp_spi_mt6701_update(uint32_t ts_us)
+/**
+ * @brief  清理 SPI1 接收残留，按 DR、SR 顺序清溢出。
+ * @note   最多读取四个残留字节，不等待新数据。
+ */
+static void discard_rx(void)
 {
-    int32_t  cnt_diff = 0;
-    uint16_t cnt_now = 0U;
-    
-    if(0 == bsp_spi_mt6701_get())
+    for (uint32_t i = 0; i < 4U && (SPI1->SR & SPI_SR_FRLVL); ++i)
     {
-        mt6701_sensor.error_raw = 0;//no error
-        cnt_now = mt6701_sensor.data_raw.bitfield.angle_data;
-        cnt_diff = cnt_now - mt6701_sensor.data_last.bitfield.angle_data;
-        if(cnt_diff > (int32_t)MT6701_COUNTER_HALF)
-        {
-            cnt_diff -= MT6701_COUNTER_MAX;
-        }
-        else if(cnt_diff < -(int32_t)MT6701_COUNTER_HALF)
-        {
-            cnt_diff += MT6701_COUNTER_MAX;
-        }
-        mt6701_sensor.data_last = mt6701_sensor.data_raw;
-        
-        mt6701_sensor.pulse_sum += cnt_diff;
-        mt6701_sensor.period_sum += ts_us; //function called in 50us
-        mt6701_sensor.elec_angle = ((cnt_now*M_POLE_PAIRS)%MT6701_COUNTER_MAX)*0.0219726F;//*360.0F/16384.0F;
-		mt6701_sensor.mech_angle = cnt_now*0.0219726F;	
+        (void)*(volatile uint8_t *)&SPI1->DR;
     }
-    else
+    if (SPI1->SR & SPI_SR_OVR)
     {
-        mt6701_sensor.error_raw = 1;//error
-    };
-    
-    //encoder error check
-    if(mt6701_sensor.error_raw != mt6701_sensor.error_valid)
-    {
-        if(mt6701_sensor.error_filter_cnt > 0)
-        {
-            mt6701_sensor.error_filter_cnt--;
-        }
-        else
-        {
-            mt6701_sensor.error_valid = mt6701_sensor.error_raw;
-        }
-    }
-    else
-    {
-        mt6701_sensor.error_filter_cnt = 5;
+        (void)SPI1->DR;
+        (void)SPI1->SR;
     }
 }
-uint32_t bsp_spi_mt6701_raw_cnt(void)
-{
-    return (uint32_t)mt6701_sensor.data_raw.bitfield.angle_data;
-}
 
-float bsp_spi_mt6701_elec_angle(void)
+/**
+ * @brief  在轮询次数和时间限制内接收一帧 MT6701 数据。
+ * @param[out] frame  24 位原始帧
+ * @return 成功时向 frame 写入 24 位原始帧并返回 0，失败返回 1。
+ */
+uint8_t bsp_spi_mt6701_get(uint32_t *frame)
 {
-    return mt6701_sensor.elec_angle;
-}
+    uint32_t data = 0U;
+    uint32_t received = 0U;
+    uint32_t polls = MT6701_POLL_LIMIT;
+    uint32_t start = TIM6->CNT;
+    uint32_t status = SPI1->SR;
 
-float bsp_spi_mt6701_mech_angle(void)
-{
-    return mt6701_sensor.mech_angle;
-}
+    if ((status & (SPI_SR_BSY | SPI_SR_FRLVL | MT6701_SPI_ERRORS)) == 0U)
+    {
+        MT6701_CS_LOW();
+        SPI1->CR1 |= SPI_CR1_SPE;
+        while (polls != 0U && elapsed_since(start) < MT6701_TIMEOUT_US)
+        {
+            --polls;
+            status = SPI1->SR;
+            if (status & MT6701_SPI_ERRORS)
+            {
+                break;
+            }
+            if (status & SPI_SR_RXNE)
+            {
+                data = (data << 8) | *(volatile uint8_t *)&SPI1->DR;
+                if (++received == 3U)
+                {
+                    break;
+                }
+            }
+        }
+    }
 
-void bsp_spi_mt6701_get_sum(int32_t *pulse, int32_t *period)
-{
-    *pulse = mt6701_sensor.pulse_sum;
-    *period = mt6701_sensor.period_sum;
+    /* 只收模式使能后连续产生时钟。收到第三字节就停 SPI 并释放片选，再等尾部时钟结束。 */
+    SPI1->CR1 &= ~SPI_CR1_SPE;
+    MT6701_CS_HIGH();
+    while ((SPI1->SR & SPI_SR_BSY) && polls != 0U && elapsed_since(start) < MT6701_TIMEOUT_US)
+    {
+        --polls;
+    }
+    status |= SPI1->SR;
+    discard_rx();
+    if (received != 3U || (status & MT6701_SPI_ERRORS))
+    {
+        return 1U;
+    }
+    if ((SPI1->SR & SPI_SR_BSY) || elapsed_since(start) >= MT6701_TIMEOUT_US)
+    {
+        return 1U;
+    }
+    *frame = data;
+    return 0U;
 }
-void bsp_spi_mt6701_clear_sum(void)
-{
-	mt6701_sensor.pulse_sum = 0U;//set to zero after calc speed
-	mt6701_sensor.period_sum = 1U;//set to 1 for divide 0
-}
-
-/************************************ iRobotTribe (END OF FILE) ************************************/

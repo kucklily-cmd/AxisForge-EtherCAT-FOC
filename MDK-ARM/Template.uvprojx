@@ -18,7 +18,7 @@
           <Vendor>STMicroelectronics</Vendor>
           <PackID>Keil.STM32G4xx_DFP.2.2.0</PackID>
           <PackURL>https://www.keil.com/pack/</PackURL>
-          <Cpu>IRAM(0x20000000,0x00020000) IROM(0x08000000,0x00080000) CPUTYPE("Cortex-M4") FPU2 DSP CLOCK(12000000) ELITTLE</Cpu>
+          <Cpu>IRAM(0x20000000,0x00020000) IROM(0x08000000,0x0007F000) CPUTYPE("Cortex-M4") FPU2 DSP CLOCK(12000000) ELITTLE</Cpu>
           <FlashUtilSpec></FlashUtilSpec>
           <StartupFile></StartupFile>
           <FlashDriverDll>UL2CM3(-S0 -C0 -P0 -FD20000000 -FC8000 -FN1 -FF0STM32G47x-8x_512 -FS08000000 -FL080000 -FP0($$Device:STM32G474RETx$CMSIS\Flash\STM32G47x-8x_512.FLM))</FlashDriverDll>
@@ -185,8 +185,6 @@
             <uocXRam>0</uocXRam>
             <RvdsVP>2</RvdsVP>
             <RvdsMve>0</RvdsMve>
-            <RvdsCdeCp>0</RvdsCdeCp>
-            <nBranchProt>0</nBranchProt>
             <hadIRAM2>0</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
@@ -252,7 +250,7 @@
               <IROM>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x80000</Size>
+                <Size>0x7f000</Size>
               </IROM>
               <XRAM>
                 <Type>0</Type>
@@ -277,7 +275,7 @@
               <OCR_RVCT4>
                 <Type>1</Type>
                 <StartAddress>0x8000000</StartAddress>
-                <Size>0x80000</Size>
+                <Size>0x7f000</Size>
               </OCR_RVCT4>
               <OCR_RVCT5>
                 <Type>1</Type>
@@ -338,9 +336,9 @@
             <v6Rtti>0</v6Rtti>
             <VariousControls>
               <MiscControls></MiscControls>
-              <Define>USE_HAL_DRIVER,STM32G474xx</Define>
+              <Define>AXIS_BOARD_TIMING,USE_HAL_DRIVER,STM32G474xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32G4xx_HAL_Driver/Inc;../Drivers/STM32G4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32G4xx/Include;../Drivers/CMSIS/Include;../Middlewares/Third_Party/FreeRTOS/Source/include;../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2;../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F;..\Bsp;..\Bsp\inc;..\FOC\code_gen;..\Middlewares\Third_Party\letter-shell-3.1.2;..\Middlewares\Third_Party\CherryRB-1.0.0;..\Middlewares\Third_Party\EtherCAT\Inc</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32G4xx_HAL_Driver/Inc;../Drivers/STM32G4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32G4xx/Include;../Drivers/CMSIS/Include;..\Bsp;..\Bsp\inc;..\FOC\servo;..\Middlewares\Third_Party\EtherCAT\Inc</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -353,7 +351,7 @@
             <NoWarn>0</NoWarn>
             <uSurpInc>0</uSurpInc>
             <useXO>0</useXO>
-            <ClangAsOpt>1</ClangAsOpt>
+            <uClangAs>0</uClangAs>
             <VariousControls>
               <MiscControls></MiscControls>
               <Define></Define>
@@ -545,11 +543,6 @@
                   </Cads>
                 </FileArmAds>
               </FileOption>
-            </File>
-            <File>
-              <FileName>fdcan.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Core\Src\fdcan.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -879,11 +872,6 @@
               <FileType>1</FileType>
               <FilePath>../Drivers/STM32G4xx_HAL_Driver/Src/stm32g4xx_hal_uart_ex.c</FilePath>
             </File>
-            <File>
-              <FileName>stm32g4xx_hal_fdcan.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Src\stm32g4xx_hal_fdcan.c</FilePath>
-            </File>
           </Files>
         </Group>
         <Group>
@@ -1002,32 +990,587 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>FOC</GroupName>
+          <GroupName>FOC / AxisForge</GroupName>
           <Files>
             <File>
-              <FileName>CurrentControl.c</FileName>
+              <FileName>axis_board.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\FOC\code_gen\CurrentControl.c</FilePath>
+              <FilePath>..\FOC\servo\axis_board.c</FilePath>
             </File>
             <File>
-              <FileName>FOC_Controller.c</FileName>
+              <FileName>axis_control.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\FOC\code_gen\FOC_Controller.c</FilePath>
+              <FilePath>..\FOC\servo\axis_control.c</FilePath>
             </File>
             <File>
-              <FileName>ModeRegul.c</FileName>
+              <FileName>axis_params.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\FOC\code_gen\ModeRegul.c</FilePath>
+              <FilePath>..\FOC\servo\axis_params.c</FilePath>
             </File>
             <File>
-              <FileName>PositionControl.c</FileName>
+              <FileName>axis_store.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\FOC\code_gen\PositionControl.c</FilePath>
+              <FilePath>..\FOC\servo\axis_store.c</FilePath>
             </File>
             <File>
-              <FileName>SpeedControl.c</FileName>
+              <FileName>axis_flash.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\FOC\code_gen\SpeedControl.c</FilePath>
+              <FilePath>..\FOC\servo\axis_flash.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_sense.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_sense.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_encoder.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_encoder.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_prediction.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_prediction.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_calibration.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_calibration.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_link.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_link.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_supervisor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_supervisor.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_protection.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_protection.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_temperature.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_temperature.c</FilePath>
+            </File>
+            <File>
+              <FileName>axis_network.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\FOC\servo\axis_network.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Core / Headers</GroupName>
+          <Files>
+            <File>
+              <FileName>adc.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\adc.h</FilePath>
+            </File>
+            <File>
+              <FileName>dma.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\dma.h</FilePath>
+            </File>
+            <File>
+              <FileName>gpio.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\gpio.h</FilePath>
+            </File>
+            <File>
+              <FileName>main.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\main.h</FilePath>
+            </File>
+            <File>
+              <FileName>spi.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\spi.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_conf.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\stm32g4xx_hal_conf.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_it.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\stm32g4xx_it.h</FilePath>
+            </File>
+            <File>
+              <FileName>tim.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\tim.h</FilePath>
+            </File>
+            <File>
+              <FileName>usart.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\usart.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>BSP / Headers</GroupName>
+          <Files>
+            <File>
+              <FileName>bsp.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\bsp.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_adc.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_adc.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_encoder.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_encoder.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_key.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_key.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_led.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_led.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_pwm.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_pwm.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_spi_lan9252.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_spi_lan9252.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_spi_mt6701.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_spi_mt6701.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_usart.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\inc\bsp_usart.h</FilePath>
+            </File>
+            <File>
+              <FileName>lan9252_pram.inc</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Bsp\src\lan9252_pram.inc</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>FOC / Headers</GroupName>
+          <Files>
+            <File>
+              <FileName>axis_board.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_board.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_calibration.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_calibration.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_control.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_control.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_encoder.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_encoder.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_link.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_link.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_network.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_network.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_params.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_params.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_protection.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_protection.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_sense.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_sense.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_store.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_store.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_supervisor.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_supervisor.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_temperature.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\FOC\servo\axis_temperature.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Middlewares/EtherCAT/Headers</GroupName>
+          <Files>
+            <File>
+              <FileName>aoeappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\aoeappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>applInterface.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\applInterface.h</FilePath>
+            </File>
+            <File>
+              <FileName>bootmode.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\bootmode.h</FilePath>
+            </File>
+            <File>
+              <FileName>cia402appl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\cia402appl.h</FilePath>
+            </File>
+            <File>
+              <FileName>coeappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\coeappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>diag.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\diag.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecat_def.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecat_def.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecataoe.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecataoe.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecatappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecatappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecatcoe.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecatcoe.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecateoe.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecateoe.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecatfoe.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecatfoe.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecatslv.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecatslv.h</FilePath>
+            </File>
+            <File>
+              <FileName>ecatsoe.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\ecatsoe.h</FilePath>
+            </File>
+            <File>
+              <FileName>el9800hw.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\el9800hw.h</FilePath>
+            </File>
+            <File>
+              <FileName>emcy.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\emcy.h</FilePath>
+            </File>
+            <File>
+              <FileName>eoeappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\eoeappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>esc.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\esc.h</FilePath>
+            </File>
+            <File>
+              <FileName>EtherCATSampleLibrary.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\EtherCATSampleLibrary.h</FilePath>
+            </File>
+            <File>
+              <FileName>foeappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\foeappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>mailbox.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\mailbox.h</FilePath>
+            </File>
+            <File>
+              <FileName>mcihw.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\mcihw.h</FilePath>
+            </File>
+            <File>
+              <FileName>objdef.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\objdef.h</FilePath>
+            </File>
+            <File>
+              <FileName>sampleappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\sampleappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>SampleApplicationInterface.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\SampleApplicationInterface.h</FilePath>
+            </File>
+            <File>
+              <FileName>sdoserv.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\sdoserv.h</FilePath>
+            </File>
+            <File>
+              <FileName>testappl.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\testappl.h</FilePath>
+            </File>
+            <File>
+              <FileName>axis_alias.inc</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\axis_alias.inc</FilePath>
+            </File>
+            <File>
+              <FileName>axis_catalog.inc</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\axis_catalog.inc</FilePath>
+            </File>
+            <File>
+              <FileName>axis_values.inc</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Middlewares\Third_Party\EtherCAT\Inc\axis_values.inc</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers/HAL/Headers</GroupName>
+          <Files>
+            <File>
+              <FileName>stm32g4xx_hal.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_adc.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_adc.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_adc_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_adc_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_cortex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_cortex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_def.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_def.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_dma.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_dma.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_dma_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_dma_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_exti.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_exti.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_fdcan.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_fdcan.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_flash.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_flash.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_flash_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_flash_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_flash_ramfunc.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_flash_ramfunc.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_gpio.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_gpio.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_gpio_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_gpio_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_pcd.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_pcd.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_pcd_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_pcd_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_pwr.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_pwr.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_pwr_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_pwr_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_rcc.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_rcc.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_rcc_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_rcc_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_spi.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_spi.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_spi_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_spi_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_tim.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_tim.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_tim_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_tim_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_uart.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_uart.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g4xx_hal_uart_ex.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\stm32g4xx_hal_uart_ex.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32_hal_legacy.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\STM32G4xx_HAL_Driver\Inc\Legacy\stm32_hal_legacy.h</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers/CMSIS/Headers</GroupName>
+          <Files>
+            <File>
+              <FileName>stm32g4xx.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Device\ST\STM32G4xx\Include\stm32g4xx.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32g474xx.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Device\ST\STM32G4xx\Include\stm32g474xx.h</FilePath>
+            </File>
+            <File>
+              <FileName>system_stm32g4xx.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Device\ST\STM32G4xx\Include\system_stm32g4xx.h</FilePath>
+            </File>
+            <File>
+              <FileName>core_cm4.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Include\core_cm4.h</FilePath>
+            </File>
+            <File>
+              <FileName>cmsis_compiler.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Include\cmsis_compiler.h</FilePath>
+            </File>
+            <File>
+              <FileName>cmsis_armclang.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Include\cmsis_armclang.h</FilePath>
+            </File>
+            <File>
+              <FileName>cmsis_version.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Include\cmsis_version.h</FilePath>
+            </File>
+            <File>
+              <FileName>mpu_armv7.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drivers\CMSIS\Include\mpu_armv7.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -1050,14 +1593,5 @@
     </components>
     <files/>
   </RTE>
-
-  <LayerInfo>
-    <Layers>
-      <Layer>
-        <LayName>Template</LayName>
-        <LayPrjMark>1</LayPrjMark>
-      </Layer>
-    </Layers>
-  </LayerInfo>
 
 </Project>

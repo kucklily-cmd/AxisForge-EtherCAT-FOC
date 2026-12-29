@@ -1,545 +1,313 @@
-/*************************************************************************************************
-*   File Name            : bsp_key.c
-*   File Descriptions    : board support package for key switch
-*   Kernel Architecture  : Cortex-M4
-*   MCU Series           : STM32G474
-*
-*	Ëµ    Ã÷ : É¨Ãè¶ÀÁ¢°´¼ü£¬¾ßÓĞÈí¼şÂË²¨»úÖÆ£¬¾ßÓĞ°´¼üFIFO¡£¿ÉÒÔ¼ì²âÈçÏÂÊÂ¼ş£º
-*				(1) °´¼ü°´ÏÂ
-*				(2) °´¼üµ¯Æğ
-*				(3) ³¤°´¼ü
-*				(4) ³¤°´Ê±×Ô¶¯Á¬·¢
-*
-*   (c) Copyright 2026-2036 iRobotTribe Technology Co.,Ltd.
-*   All Rights Reserved.
-*
-*   iRobotTribe Confidential. This software is owned or controlled by iRobotTribe and may only be
-*   used strictly in accordance with the applicable license terms. By expressly
-*   accepting such terms or by downloading, installing, activating and/or otherwise
-*   using the software, you are agreeing that you have read, and that you agree to
-*   comply with and are bound by, such license terms. If you do not agree to be
-*   bound by the applicable license terms, then you may not retain, install,
-*   activate or otherwise use the software.
-*
-*   Revision History:
-*
-*   Version     Date          Author           Descriptions
-*   ---------   ----------    ------------     ---------------
-*   0.0.1       2026-3-17     iRobotTribe       First version;
-
-*************************************************************************************************/
+/**
+ * @file   bsp_key.c
+ * @brief  æŒ‰é”®æ¶ˆæŠ–å’Œäº‹ä»¶é˜Ÿåˆ—
+ */
 #include "bsp.h"
 
-#define HARD_KEY_NUM	    4	   				/* ÊµÌå°´¼ü¸öÊı */
-#define KEY_COUNT   	 	(HARD_KEY_NUM + 1)	/* 4¸ö¶ÀÁ¢½¨ + 0¸ö×éºÏ°´¼ü */
+#define HARD_KEY_NUM 4               /* å®ä½“æŒ‰é”®ä¸ªæ•° */
+#define KEY_COUNT (HARD_KEY_NUM + 1) /* 4 ä¸ªå®ä½“é”® + 1 ä¸ªç»„åˆé”®ï¼ˆK1 + K2ï¼‰ */
 
-
-///* Ê¹ÄÜGPIOÊ±ÖÓ */
-//#define ALL_KEY_GPIO_CLK_ENABLE() {	\
-//		__HAL_RCC_GPIOB_CLK_ENABLE();	\
-//		__HAL_RCC_GPIOC_CLK_ENABLE();	\
-//		__HAL_RCC_GPIOG_CLK_ENABLE();	\
-//		__HAL_RCC_GPIOH_CLK_ENABLE();	\
-//		__HAL_RCC_GPIOI_CLK_ENABLE();	\
-//	};
-
-/* ÒÀ´Î¶¨ÒåGPIO */
+/* ä¾æ¬¡å®šä¹‰GPIO */
 typedef struct
 {
-	GPIO_TypeDef* gpio;
-	uint16_t pin;
-	uint8_t ActiveLevel;	/* ¼¤»îµçÆ½ */
-}X_GPIO_T;
+    GPIO_TypeDef *gpio;
+    uint16_t pin;
+    uint8_t ActiveLevel; /* æ¿€æ´»ç”µå¹³ */
+} X_GPIO_T;
 
-/* GPIOºÍPIN¶¨Òå */
+/* GPIOå’ŒPINå®šä¹‰ */
 static const X_GPIO_T s_gpio_list[HARD_KEY_NUM] = {
-	{KEY1_GPIO_Port, KEY1_Pin, 0},		/* K1 */
-	{KEY2_GPIO_Port, KEY2_Pin, 0},		/* K2 */
-	{KEY3_GPIO_Port, KEY3_Pin, 0},		/* K3 */
-	{KEY4_GPIO_Port, KEY4_Pin, 0},		/* K4 */	
-};	
+    {KEY1_GPIO_Port, KEY1_Pin, 0}, /* K1 */
+    {KEY2_GPIO_Port, KEY2_Pin, 0}, /* K2 */
+    {KEY3_GPIO_Port, KEY3_Pin, 0}, /* K3 */
+    {KEY4_GPIO_Port, KEY4_Pin, 0}, /* K4 */
+};
 
-/* ¶¨ÒåÒ»¸öºêº¯Êı¼ò»¯ºóĞø´úÂë 
-	ÅĞ¶ÏGPIOÒı½ÅÊÇ·ñÓĞĞ§°´ÏÂ
-*/
+/* æ¯ä¸ªé€»è¾‘é”®ç‹¬ç«‹æ¶ˆæŠ–ï¼Œæ‰€æœ‰æŒ‰é”®å…±ç”¨ä¸€æ¡äº‹ä»¶é˜Ÿåˆ—ã€‚ */
 static KEY_T s_tBtn[KEY_COUNT] = {0};
-static KEY_FIFO_T s_tKey;		/* °´¼üFIFO±äÁ¿,½á¹¹Ìå */
+static KEY_FIFO_T s_tKey; /* æŒ‰é”®äº‹ä»¶é˜Ÿåˆ— */
 
 static void bsp_InitKeyVar(void);
-//static void bsp_InitKeyHard(void);
+
 static void bsp_DetectKey(uint8_t i);
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: KeyPinActive
-*	¹¦ÄÜËµÃ÷: ÅĞ¶Ï°´¼üÊÇ·ñ°´ÏÂ
-*	ĞÎ    ²Î: ÎŞ
-*	·µ »Ø Öµ: ·µ»ØÖµ1 ±íÊ¾°´ÏÂ(µ¼Í¨£©£¬0±íÊ¾Î´°´ÏÂ£¨ÊÍ·Å£©
-*********************************************************************************************************
-*/
+/**
+ * @brief  æ¯”è¾ƒå¼•è„šç”µå¹³ä¸æŒ‰é”®çš„æœ‰æ•ˆç”µå¹³ã€‚
+ * @param[in] _id  å®ä½“é”®ä¸‹æ ‡
+ * @return æŒ‰ä¸‹è¿”å› 1ï¼Œæ¾å¼€è¿”å› 0ã€‚
+ */
 static uint8_t KeyPinActive(uint8_t _id)
 {
-	uint8_t level;
-	
-	if ((s_gpio_list[_id].gpio->IDR & s_gpio_list[_id].pin) == 0)
-	{
-		level = 0;
-	}
-	else
-	{
-		level = 1;
-	}
+    uint8_t level;
 
-	if (level == s_gpio_list[_id].ActiveLevel)
-	{
-		return 1;
-	}
-	else
-	{
-		return 0;
-	}
+    if ((s_gpio_list[_id].gpio->IDR & s_gpio_list[_id].pin) == 0)
+    {
+        level = 0;
+    }
+    else
+    {
+        level = 1;
+    }
+
+    if (level == s_gpio_list[_id].ActiveLevel)
+    {
+        return 1;
+    }
+    else
+    {
+        return 0;
+    }
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: IsKeyDownFunc
-*	¹¦ÄÜËµÃ÷: ÅĞ¶Ï°´¼üÊÇ·ñ°´ÏÂ¡£µ¥¼üºÍ×éºÏ¼üÇø·Ö¡£µ¥¼üÊÂ¼ş²»ÔÊĞíÓĞÆäËû¼ü°´ÏÂ¡£
-*	ĞÎ    ²Î: ÎŞ
-*	·µ »Ø Öµ: ·µ»ØÖµ1 ±íÊ¾°´ÏÂ(µ¼Í¨£©£¬0±íÊ¾Î´°´ÏÂ£¨ÊÍ·Å£©
-*********************************************************************************************************
-*/
+/**
+ * @brief  åŒºåˆ†å•é”®ä¸ K1ã€K2 ç»„åˆé”®ã€‚
+ * @param[in] _id  é€»è¾‘é”®ä¸‹æ ‡
+ * @return æ»¡è¶³è¯¥é”®çš„æŒ‰ä¸‹æ¡ä»¶è¿”å› 1ï¼Œå¦åˆ™è¿”å› 0ã€‚
+ */
 static uint8_t IsKeyDownFunc(uint8_t _id)
 {
-	/* ÊµÌåµ¥¼ü */
-	if (_id < HARD_KEY_NUM)
-	{
-		uint8_t i;
-		uint8_t count = 0;
-		uint8_t save = 255;
-		
-		/* ÅĞ¶ÏÓĞ¼¸¸ö¼ü°´ÏÂ */
-		for (i = 0; i < HARD_KEY_NUM; i++)
-		{
-			if (KeyPinActive(i)) 
-			{
-				count++;
-				save = i;
-			}
-		}
-		
-		if (count == 1 && save == _id)
-		{
-			return 1;	/* Ö»ÓĞ1¸ö¼ü°´ÏÂÊ±²ÅÓĞĞ§ */
-		}		
+    /* å®ä½“å•é”® */
+    if (_id < HARD_KEY_NUM)
+    {
+        uint8_t i;
+        uint8_t count = 0;
+        uint8_t save = 255;
 
-		return 0;
-	}
-	
-	/* ×éºÏ¼ü K1K2 */
-	if (_id == HARD_KEY_NUM + 0)
-	{
-		if (KeyPinActive(KID_K1) && KeyPinActive(KID_K2))
-		{
-			return 1;
-		}
-		else
-		{
-			return 0;
-		}
-	}
+        /* åˆ¤æ–­æœ‰å‡ ä¸ªé”®æŒ‰ä¸‹ */
+        for (i = 0; i < HARD_KEY_NUM; i++)
+        {
+            if (KeyPinActive(i))
+            {
+                count++;
+                save = i;
+            }
+        }
 
-	// /* ×éºÏ¼ü K2K3 */
-	// if (_id == HARD_KEY_NUM + 1)
-	// {
-	// 	if (KeyPinActive(KID_K2) && KeyPinActive(KID_K3))
-	// 	{
-	// 		return 1;
-	// 	}
-	// 	else
-	// 	{
-	// 		return 0;
-	// 	}
-	// }
+        if (count == 1 && save == _id)
+        {
+            return 1; /* åªæœ‰1ä¸ªé”®æŒ‰ä¸‹æ—¶æ‰æœ‰æ•ˆ */
+        }
 
-	return 0;
+        return 0;
+    }
+
+    /* ç»„åˆé”® K1K2 */
+    if (_id == HARD_KEY_NUM + 0)
+    {
+        if (KeyPinActive(KID_K1) && KeyPinActive(KID_K2))
+        {
+            return 1;
+        }
+        else
+        {
+            return 0;
+        }
+    }
+
+    return 0;
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_InitKey
-*	¹¦ÄÜËµÃ÷: ³õÊ¼»¯°´¼ü. ¸Ãº¯Êı±» bsp_Init() µ÷ÓÃ¡£
-*	ĞÎ    ²Î:  ÎŞ
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
+/**
+ * @brief  åˆå§‹åŒ–æŒ‰é”®æ‰«ææ¨¡å—ï¼ŒGPIO ç”±æ¿çº§å¯åŠ¨æµç¨‹é…ç½®ã€‚
+ * @note   è®¾ç½®é˜Ÿåˆ—ä¸‹æ ‡å’ŒæŒ‰é”®æ‰«æåˆå€¼ã€‚
+ */
 void bsp_InitKey(void)
 {
-	bsp_InitKeyVar();		/* ³õÊ¼»¯°´¼ü±äÁ¿ */
-//	bsp_InitKeyHard();		/* ³õÊ¼»¯°´¼üÓ²¼ş */
+    bsp_InitKeyVar(); /* åˆå§‹åŒ–æŒ‰é”®å˜é‡ */
 }
 
-///*
-//*********************************************************************************************************
-//*	º¯ Êı Ãû: bsp_InitKeyHard
-//*	¹¦ÄÜËµÃ÷: ÅäÖÃ°´¼ü¶ÔÓ¦µÄGPIO
-//*	ĞÎ    ²Î:  ÎŞ
-//*	·µ »Ø Öµ: ÎŞ
-//*********************************************************************************************************
-//*/
-//static void bsp_InitKeyHard(void)
-//{	
-//	GPIO_InitTypeDef gpio_init;
-//	uint8_t i;
-
-//	/* µÚ1²½£º´ò¿ªGPIOÊ±ÖÓ */
-//	ALL_KEY_GPIO_CLK_ENABLE();
-//	
-//	/* µÚ2²½£ºÅäÖÃËùÓĞµÄ°´¼üGPIOÎª¸¡¶¯ÊäÈëÄ£Ê½(Êµ¼ÊÉÏCPU¸´Î»ºó¾ÍÊÇÊäÈë×´Ì¬) */
-//	gpio_init.Mode = GPIO_MODE_INPUT;   			/* ÉèÖÃÊäÈë */
-//	gpio_init.Pull = GPIO_NOPULL;                 /* ÉÏÏÂÀ­µç×è²»Ê¹ÄÜ */
-//	gpio_init.Speed = GPIO_SPEED_FREQ_VERY_HIGH;  /* GPIOËÙ¶ÈµÈ¼¶ */
-//	
-//	for (i = 0; i < HARD_KEY_NUM; i++)
-//	{
-//		gpio_init.Pin = s_gpio_list[i].pin;
-//		HAL_GPIO_Init(s_gpio_list[i].gpio, &gpio_init);	
-//	}
-//}
-
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_InitKeyVar
-*	¹¦ÄÜËµÃ÷: ³õÊ¼»¯°´¼ü±äÁ¿
-*	ĞÎ    ²Î:  ÎŞ
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
+/**
+ * @brief  åˆå§‹åŒ–æŒ‰é”®äº‹ä»¶é˜Ÿåˆ—å’Œè®¡æ•°å™¨ã€‚
+ * @note   å¤ä½è¯»å†™ä½ç½®ï¼Œç»™ K1ã€K2 é…ç½®é•¿æŒ‰è¿å‘ã€‚
+ */
 static void bsp_InitKeyVar(void)
 {
-	uint8_t i;
+    uint8_t i;
 
-	/* ¶Ô°´¼üFIFO¶ÁĞ´Ö¸ÕëÇåÁã */
-	s_tKey.Read = 0;
-	s_tKey.Write = 0;
-	s_tKey.Read2 = 0;
+    /* å¯¹æŒ‰é”®FIFOè¯»å†™æŒ‡é’ˆæ¸…é›¶ */
+    s_tKey.Read = 0;
+    s_tKey.Write = 0;
 
-	/* ¸øÃ¿¸ö°´¼ü½á¹¹Ìå³ÉÔ±±äÁ¿¸³Ò»×éÈ±Ê¡Öµ */
-	for (i = 0; i < KEY_COUNT; i++)
-	{
-		s_tBtn[i].LongTime = KEY_LONG_TIME;				/* ³¤°´Ê±¼ä 0 ±íÊ¾²»¼ì²â³¤°´¼üÊÂ¼ş */
-		s_tBtn[i].Count = KEY_FILTER_TIME / 2;		/* ¼ÆÊıÆ÷ÉèÖÃÎªÂË²¨Ê±¼äµÄÒ»°ë */
-		s_tBtn[i].State = 0;											/* °´¼üÈ±Ê¡×´Ì¬£¬0ÎªÎ´°´ÏÂ */
-		s_tBtn[i].RepeatSpeed = 0;								/* °´¼üÁ¬·¢µÄËÙ¶È£¬0±íÊ¾²»Ö§³ÖÁ¬·¢ */
-		s_tBtn[i].RepeatCount = 0;								/* Á¬·¢¼ÆÊıÆ÷ */
-	}
+    /* ç»™æ¯ä¸ªæŒ‰é”®ç»“æ„ä½“æˆå‘˜å˜é‡èµ‹ä¸€ç»„ç¼ºçœå€¼ */
+    for (i = 0; i < KEY_COUNT; i++)
+    {
+        s_tBtn[i].LongTime = KEY_LONG_TIME;    /* é•¿æŒ‰æ—¶é—´ 0 è¡¨ç¤ºä¸æ£€æµ‹é•¿æŒ‰é”®äº‹ä»¶ */
+        s_tBtn[i].Count = KEY_FILTER_TIME / 2; /* è®¡æ•°å™¨è®¾ç½®ä¸ºæ»¤æ³¢æ—¶é—´çš„ä¸€åŠ */
+        s_tBtn[i].State = 0;                   /* æŒ‰é”®ç¼ºçœçŠ¶æ€ï¼Œ0ä¸ºæœªæŒ‰ä¸‹ */
+        s_tBtn[i].RepeatSpeed = 0;             /* æŒ‰é”®è¿å‘çš„é€Ÿåº¦ï¼Œ0è¡¨ç¤ºä¸æ”¯æŒè¿å‘ */
+        s_tBtn[i].RepeatCount = 0;             /* è¿å‘è®¡æ•°å™¨ */
+    }
 
-	/* Èç¹ûĞèÒªµ¥¶À¸ü¸ÄÄ³¸ö°´¼üµÄ²ÎÊı£¬¿ÉÒÔÔÚ´Ëµ¥¶ÀÖØĞÂ¸³Öµ */
-	
-	/* Ò¡¸ËÉÏÏÂ×óÓÒ£¬Ö§³Ö³¤°´1Ãëºó£¬×Ô¶¯Á¬·¢ */
-	bsp_SetKeyParam(KID_K1, 100, 6);
-	bsp_SetKeyParam(KID_K2, 100, 6);
-//	bsp_SetKeyParam(KID_K3, 100, 6);
-//	bsp_SetKeyParam(KID_K4, 100, 6);
+    /* K1ã€K2 åœ¨å¸¸è§„æ‰«æä¸‹é•¿æŒ‰çº¦ 1 ç§’åï¼Œæ¯ 6 æ¬¡æ‰«æè¿å‘ä¸€æ¬¡ */
+    bsp_SetKeyParam(KID_K1, 100, 6);
+    bsp_SetKeyParam(KID_K2, 100, 6);
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_PutKey
-*	¹¦ÄÜËµÃ÷: ½«1¸ö¼üÖµÑ¹Èë°´¼üFIFO»º³åÇø¡£¿ÉÓÃÓÚÄ£ÄâÒ»¸ö°´¼ü¡£
-*	ĞÎ    ²Î:  _KeyCode : °´¼ü´úÂë
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
+/**
+ * @brief  å°†äº‹ä»¶å†™å…¥å¾ªç¯é˜Ÿåˆ—ã€‚
+ * @param[in] _KeyCode  æŒ‰ä¸‹ã€æ¾å¼€æˆ–é•¿æŒ‰äº‹ä»¶ç 
+ * @note   æ›´æ–°å†™ä¸‹æ ‡ï¼Œé˜Ÿæ»¡æ—¶ä¸æ£€æŸ¥æœªè¯»äº‹ä»¶ã€‚
+ */
 void bsp_PutKey(uint8_t _KeyCode)
 {
-	s_tKey.Buf[s_tKey.Write] = _KeyCode;
+    s_tKey.Buf[s_tKey.Write] = _KeyCode;
 
-	if (++s_tKey.Write  >= KEY_FIFO_SIZE)
-	{
-		s_tKey.Write = 0;
-	}
+    if (++s_tKey.Write >= KEY_FIFO_SIZE)
+    {
+        s_tKey.Write = 0;
+    }
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_GetKey
-*	¹¦ÄÜËµÃ÷: ´Ó°´¼üFIFO»º³åÇø¶ÁÈ¡Ò»¸ö¼üÖµ¡£
-*	ĞÎ    ²Î: ÎŞ
-*	·µ »Ø Öµ: °´¼ü´úÂë
-*********************************************************************************************************
-*/
+/**
+ * @brief  é€šè¿‡ä¸»è¯»ä¸‹æ ‡å–å‡ºä¸‹ä¸€ä¸ªæŒ‰é”®äº‹ä»¶ã€‚
+ * @return è¿”å›äº‹ä»¶ç ï¼Œé˜Ÿåˆ—ä¸ºç©ºæ—¶è¿”å› KEY_NONEã€‚
+ */
 uint8_t bsp_GetKey(void)
 {
-	uint8_t ret;
+    uint8_t ret;
 
-	if (s_tKey.Read == s_tKey.Write)
-	{
-		return KEY_NONE;
-	}
-	else
-	{
-		ret = s_tKey.Buf[s_tKey.Read];
+    if (s_tKey.Read == s_tKey.Write)
+    {
+        return KEY_NONE;
+    }
+    else
+    {
+        ret = s_tKey.Buf[s_tKey.Read];
 
-		if (++s_tKey.Read >= KEY_FIFO_SIZE)
-		{
-			s_tKey.Read = 0;
-		}
-		return ret;
-	}
+        if (++s_tKey.Read >= KEY_FIFO_SIZE)
+        {
+            s_tKey.Read = 0;
+        }
+        return ret;
+    }
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_GetKey2
-*	¹¦ÄÜËµÃ÷: ´Ó°´¼üFIFO»º³åÇø¶ÁÈ¡Ò»¸ö¼üÖµ¡£¶ÀÁ¢µÄ¶ÁÖ¸Õë¡£
-*	ĞÎ    ²Î:  ÎŞ
-*	·µ »Ø Öµ: °´¼ü´úÂë
-*********************************************************************************************************
-*/
-uint8_t bsp_GetKey2(void)
-{
-	uint8_t ret;
-
-	if (s_tKey.Read2 == s_tKey.Write)
-	{
-		return KEY_NONE;
-	}
-	else
-	{
-		ret = s_tKey.Buf[s_tKey.Read2];
-
-		if (++s_tKey.Read2 >= KEY_FIFO_SIZE)
-		{
-			s_tKey.Read2 = 0;
-		}
-		return ret;
-	}
-}
-
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_GetKeyState
-*	¹¦ÄÜËµÃ÷: ¶ÁÈ¡°´¼üµÄ×´Ì¬
-*	ĞÎ    ²Î:  _ucKeyID : °´¼üID£¬´Ó0¿ªÊ¼
-*	·µ »Ø Öµ: 1 ±íÊ¾°´ÏÂ£¬ 0 ±íÊ¾Î´°´ÏÂ
-*********************************************************************************************************
-*/
+/**
+ * @brief  æŸ¥è¯¢æ‰«æå™¨ä¿å­˜çš„æŒ‰é”®çŠ¶æ€ã€‚
+ * @param[in] _ucKeyID  é€»è¾‘é”®ç¼–å·
+ * @return æŒ‰ä¸‹è¿”å› 1ï¼Œæ¾å¼€è¿”å› 0ã€‚
+ */
 uint8_t bsp_GetKeyState(KEY_ID_E _ucKeyID)
 {
-	return s_tBtn[_ucKeyID].State;
+    return s_tBtn[_ucKeyID].State;
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_SetKeyParam
-*	¹¦ÄÜËµÃ÷: ÉèÖÃ°´¼ü²ÎÊı
-*	ĞÎ    ²Î£º_ucKeyID : °´¼üID£¬´Ó0¿ªÊ¼
-*			     _LongTime : ³¤°´ÊÂ¼şÊ±¼ä µ¥Î»10ms
-*			     _RepeatSpeed : Á¬·¢ËÙ¶È µ¥Î»10ms
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
-void bsp_SetKeyParam(uint8_t _ucKeyID, uint16_t _LongTime, uint8_t  _RepeatSpeed)
+/**
+ * @brief  è®¾ç½®é•¿æŒ‰é—¨é™å’Œè¿å‘é—´éš”ã€‚
+ * @param[in] _ucKeyID  é”®å·
+ * @param[in] _LongTime  é•¿æŒ‰é—¨é™ï¼ˆæ‰«ææ¬¡æ•°ï¼‰
+ * @param[in] _RepeatSpeed  é‡å¤é—´éš”ï¼ˆæ‰«ææ¬¡æ•°ï¼‰
+ * @note   æ›´æ–°è¯¥é”®å‚æ•°å¹¶æ¸…é›¶è¿å‘è®¡æ•°ã€‚
+ */
+void bsp_SetKeyParam(uint8_t _ucKeyID, uint16_t _LongTime, uint8_t _RepeatSpeed)
 {
-	s_tBtn[_ucKeyID].LongTime = _LongTime;						/* ³¤°´Ê±¼ä 0 ±íÊ¾²»¼ì²â³¤°´¼üÊÂ¼ş */
-	s_tBtn[_ucKeyID].RepeatSpeed = _RepeatSpeed;			/* °´¼üÁ¬·¢µÄËÙ¶È£¬0±íÊ¾²»Ö§³ÖÁ¬·¢ */
-	s_tBtn[_ucKeyID].RepeatCount = 0;									/* Á¬·¢¼ÆÊıÆ÷ */
+    s_tBtn[_ucKeyID].LongTime = _LongTime;       /* é•¿æŒ‰æ—¶é—´ 0 è¡¨ç¤ºä¸æ£€æµ‹é•¿æŒ‰é”®äº‹ä»¶ */
+    s_tBtn[_ucKeyID].RepeatSpeed = _RepeatSpeed; /* æŒ‰é”®è¿å‘çš„é€Ÿåº¦ï¼Œ0è¡¨ç¤ºä¸æ”¯æŒè¿å‘ */
+    s_tBtn[_ucKeyID].RepeatCount = 0;            /* è¿å‘è®¡æ•°å™¨ */
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_ClearKey
-*	¹¦ÄÜËµÃ÷: Çå¿Õ°´¼üFIFO»º³åÇø
-*	ĞÎ    ²Î£ºÎŞ
-*	·µ »Ø Öµ: °´¼ü´úÂë
-*********************************************************************************************************
-*/
+/**
+ * åŠŸèƒ½ï¼šè·³è¿‡ä¸»è¯»ä¸‹æ ‡å°šæœªå¤„ç†çš„äº‹ä»¶ã€‚
+ * è¾“å…¥ï¼šæ— ã€‚
+
+ */
 void bsp_ClearKey(void)
 {
-	s_tKey.Read = s_tKey.Write;
+    s_tKey.Read = s_tKey.Write;
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_DetectKey
-*	¹¦ÄÜËµÃ÷: ¼ì²âÒ»¸ö°´¼ü¡£·Ç×èÈû×´Ì¬£¬±ØĞë±»ÖÜÆÚĞÔµÄµ÷ÓÃ¡£
-*	ĞÎ    ²Î: IOµÄid£¬ ´Ó0¿ªÊ¼±àÂë
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
+/**
+ * @brief  æŒ‰æ‰«ææ¬¡æ•°æ¶ˆæŠ–å¹¶åˆ¤æ–­é•¿æŒ‰ã€è¿å‘ã€‚
+ * @param[in] i  é€»è¾‘é”®ä¸‹æ ‡
+ * @note   æ›´æ–°è¯¥é”®çŠ¶æ€ï¼Œäº§ç”Ÿçš„äº‹ä»¶å†™å…¥é˜Ÿåˆ—ã€‚
+ */
 static void bsp_DetectKey(uint8_t i)
 {
-	KEY_T *pBtn;
+    KEY_T *pBtn;
 
-	pBtn = &s_tBtn[i];
-	if (IsKeyDownFunc(i))
-	{
-		if (pBtn->Count < KEY_FILTER_TIME)
-		{
-			pBtn->Count = KEY_FILTER_TIME;
-		}
-		else if(pBtn->Count < 2 * KEY_FILTER_TIME)
-		{
-			pBtn->Count++;
-		}
-		else
-		{
-			if (pBtn->State == 0)
-			{
-				pBtn->State = 1;
+    /* è®¡æ•°å™¨ä»¥ KEY_FILTER_TIME ä¸ºåˆ†ç•Œï¼ŒæŒ‰ä¸‹å‘ä¸Šç´¯åŠ ï¼Œæ¾å¼€å‘ä¸‹é€’å‡ã€‚ */
+    pBtn = &s_tBtn[i];
+    if (IsKeyDownFunc(i))
+    {
+        if (pBtn->Count < KEY_FILTER_TIME)
+        {
+            pBtn->Count = KEY_FILTER_TIME;
+        }
+        else if (pBtn->Count < 2 * KEY_FILTER_TIME)
+        {
+            pBtn->Count++;
+        }
+        else
+        {
+            if (pBtn->State == 0)
+            {
+                pBtn->State = 1;
 
-				/* ·¢ËÍ°´Å¥°´ÏÂµÄÏûÏ¢ */
-				bsp_PutKey((uint8_t)(3 * i + 1));
-			}
-			if (pBtn->LongTime > 0)
-			{
-				if (pBtn->LongCount < pBtn->LongTime)
-				{
-					/* ·¢ËÍ°´Å¥³ÖĞø°´ÏÂµÄÏûÏ¢ */
-					if (++pBtn->LongCount == pBtn->LongTime)
-					{
-						/* ¼üÖµ·ÅÈë°´¼üFIFO */
-						bsp_PutKey((uint8_t)(3 * i + 3));
-					}
-				}
-				else
-				{
-					if (pBtn->RepeatSpeed > 0)
-					{
-						if (++pBtn->RepeatCount >= pBtn->RepeatSpeed)
-						{
-							pBtn->RepeatCount = 0;
-							/* ³£°´¼üºó£¬Ã¿¸ô10ms·¢ËÍ1¸ö°´¼ü */
-							bsp_PutKey((uint8_t)(3 * i + 1));
-						}
-					}
-				}
-			}
-		}
-	}
-	else
-	{
-		if(pBtn->Count > KEY_FILTER_TIME)
-		{
-			pBtn->Count = KEY_FILTER_TIME;
-		}
-		else if(pBtn->Count != 0)
-		{
-			pBtn->Count--;
-		}
-		else
-		{
-			if (pBtn->State == 1)
-			{
-				pBtn->State = 0;
+                /* å‘é€æŒ‰é’®æŒ‰ä¸‹çš„æ¶ˆæ¯ */
+                bsp_PutKey((uint8_t)(3 * i + 1));
+            }
+            if (pBtn->LongTime > 0)
+            {
+                if (pBtn->LongCount < pBtn->LongTime)
+                {
+                    /* å‘é€æŒ‰é’®æŒç»­æŒ‰ä¸‹çš„æ¶ˆæ¯ */
+                    if (++pBtn->LongCount == pBtn->LongTime)
+                    {
+                        /* é”®å€¼æ”¾å…¥æŒ‰é”®FIFO */
+                        bsp_PutKey((uint8_t)(3 * i + 3));
+                    }
+                }
+                else
+                {
+                    if (pBtn->RepeatSpeed > 0)
+                    {
+                        if (++pBtn->RepeatCount >= pBtn->RepeatSpeed)
+                        {
+                            pBtn->RepeatCount = 0;
+                            /* é•¿æŒ‰åæ¯éš” RepeatSpeed æ¬¡æ‰«æå†å‘é€ä¸€æ¬¡æŒ‰ä¸‹äº‹ä»¶ */
+                            bsp_PutKey((uint8_t)(3 * i + 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    else
+    {
+        if (pBtn->Count > KEY_FILTER_TIME)
+        {
+            pBtn->Count = KEY_FILTER_TIME;
+        }
+        else if (pBtn->Count != 0)
+        {
+            pBtn->Count--;
+        }
+        else
+        {
+            if (pBtn->State == 1)
+            {
+                pBtn->State = 0;
 
-				/* ·¢ËÍ°´Å¥µ¯ÆğµÄÏûÏ¢ */
-				bsp_PutKey((uint8_t)(3 * i + 2));
-			}
-		}
+                /* å‘é€æŒ‰é’®å¼¹èµ·çš„æ¶ˆæ¯ */
+                bsp_PutKey((uint8_t)(3 * i + 2));
+            }
+        }
 
-		pBtn->LongCount = 0;
-		pBtn->RepeatCount = 0;
-	}
+        pBtn->LongCount = 0;
+        pBtn->RepeatCount = 0;
+    }
 }
 
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_DetectFastIO
-*	¹¦ÄÜËµÃ÷: ¼ì²â¸ßËÙµÄÊäÈëIO. 1msË¢ĞÂÒ»´Î
-*	ĞÎ    ²Î: IOµÄid£¬ ´Ó0¿ªÊ¼±àÂë
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
-static void bsp_DetectFastIO(uint8_t i)
-{
-	KEY_T *pBtn;
-
-	pBtn = &s_tBtn[i];
-	if (IsKeyDownFunc(i))
-	{
-		if (pBtn->State == 0)
-		{
-			pBtn->State = 1;
-
-			/* ·¢ËÍ°´Å¥°´ÏÂµÄÏûÏ¢ */
-			bsp_PutKey((uint8_t)(3 * i + 1));
-		}
-
-		if (pBtn->LongTime > 0)
-		{
-			if (pBtn->LongCount < pBtn->LongTime)
-			{
-				/* ·¢ËÍ°´Å¥³ÖĞø°´ÏÂµÄÏûÏ¢ */
-				if (++pBtn->LongCount == pBtn->LongTime)
-				{
-					/* ¼üÖµ·ÅÈë°´¼üFIFO */
-					bsp_PutKey((uint8_t)(3 * i + 3));
-				}
-			}
-			else
-			{
-				if (pBtn->RepeatSpeed > 0)
-				{
-					if (++pBtn->RepeatCount >= pBtn->RepeatSpeed)
-					{
-						pBtn->RepeatCount = 0;
-						/* ³£°´¼üºó£¬Ã¿¸ô10ms·¢ËÍ1¸ö°´¼ü */
-						bsp_PutKey((uint8_t)(3 * i + 1));
-					}
-				}
-			}
-		}
-	}
-	else
-	{
-		if (pBtn->State == 1)
-		{
-			pBtn->State = 0;
-
-			/* ·¢ËÍ°´Å¥µ¯ÆğµÄÏûÏ¢ */
-			bsp_PutKey((uint8_t)(3 * i + 2));
-		}
-
-		pBtn->LongCount = 0;
-		pBtn->RepeatCount = 0;
-	}
-}
-
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_KeyScan10ms
-*	¹¦ÄÜËµÃ÷: É¨ÃèËùÓĞ°´¼ü¡£·Ç×èÈû£¬±»systickÖĞ¶ÏÖÜÆÚĞÔµÄµ÷ÓÃ£¬10msÒ»´Î
-*	ĞÎ    ²Î: ÎŞ
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
+/**
+ * @brief  æ¯ 10 ms å¯¹å…¨éƒ¨é€»è¾‘é”®æ‰§è¡Œä¸€æ¬¡æ¶ˆæŠ–æ‰«æã€‚
+ * @note   æ›´æ–°å„é”®çŠ¶æ€å¹¶å°†äº‹ä»¶å…¥é˜Ÿã€‚
+ */
 void bsp_KeyScan10ms(void)
 {
-	uint8_t i;
+    uint8_t i;
 
-	for (i = 0; i < KEY_COUNT; i++)
-	{
-		bsp_DetectKey(i);
-	}
+    for (i = 0; i < KEY_COUNT; i++)
+    {
+        bsp_DetectKey(i);
+    }
 }
-
-/*
-*********************************************************************************************************
-*	º¯ Êı Ãû: bsp_KeyScan1ms
-*	¹¦ÄÜËµÃ÷: É¨ÃèËùÓĞ°´¼ü¡£·Ç×èÈû£¬±»systickÖĞ¶ÏÖÜÆÚĞÔµÄµ÷ÓÃ£¬1msÒ»´Î.
-*	ĞÎ    ²Î: ÎŞ
-*	·µ »Ø Öµ: ÎŞ
-*********************************************************************************************************
-*/
-void bsp_KeyScan1ms(void)
-{
-	uint8_t i;
-
-	for (i = 0; i < KEY_COUNT; i++)
-	{
-		bsp_DetectFastIO(i);
-	}
-}
-
-/************************************** iRobotTribe (END OF FILE) **************************************/

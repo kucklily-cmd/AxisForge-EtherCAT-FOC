@@ -1,147 +1,105 @@
-/*************************************************************************************************
-*   File Name            : bsp_key.h
-*   File Descriptions    : board support package for key switch
-*   Kernel Architecture  : Cortex-M4
-*   MCU Series           : STM32G474
-*
-*   (c) Copyright 2026-2036 iRobotTribe Technology Co.,Ltd.
-*   All Rights Reserved.
-*
-*   iRobotTribe Confidential. This software is owned or controlled by iRobotTribe and may only be
-*   used strictly in accordance with the applicable license terms. By expressly
-*   accepting such terms or by downloading, installing, activating and/or otherwise
-*   using the software, you are agreeing that you have read, and that you agree to
-*   comply with and are bound by, such license terms. If you do not agree to be
-*   bound by the applicable license terms, then you may not retain, install,
-*   activate or otherwise use the software.
-*
-*   Revision History:
-*
-*   Version     Date          Author           Descriptions
-*   ---------   ----------    ------------     ---------------
-*   0.0.1       2026-3-17     iRobotTribe       First version;
-*************************************************************************************************/
-
+/**
+ * @file   bsp_key.h
+ * @brief  æŒ‰é”®æ¶ˆæŠ–å’Œäº‹ä»¶é˜Ÿåˆ—
+ */
 #ifndef __BSP_KEY_H
 #define __BSP_KEY_H
 
-/* ¸ù¾İÓ¦ÓÃ³ÌĞòµÄ¹¦ÄÜÖØÃüÃû°´¼üºê */
-#define KEY_DOWN_K1		KEY_1_DOWN
-#define KEY_UP_K1		KEY_1_UP
-#define KEY_LONG_K1		KEY_1_LONG
+/* æ ¹æ®åº”ç”¨ç¨‹åºçš„åŠŸèƒ½é‡å‘½åæŒ‰é”®å® */
+#define KEY_DOWN_K1 KEY_1_DOWN
+#define KEY_UP_K1 KEY_1_UP
+#define KEY_LONG_K1 KEY_1_LONG
 
-#define KEY_DOWN_K2		KEY_2_DOWN
-#define KEY_UP_K2		KEY_2_UP
-#define KEY_LONG_K2		KEY_2_LONG
+#define KEY_DOWN_K2 KEY_2_DOWN
+#define KEY_UP_K2 KEY_2_UP
+#define KEY_LONG_K2 KEY_2_LONG
 
-#define KEY_DOWN_K3		KEY_3_DOWN
-#define KEY_UP_K3		KEY_3_UP
-#define KEY_LONG_K3		KEY_3_LONG
+#define KEY_DOWN_K3 KEY_3_DOWN
+#define KEY_UP_K3 KEY_3_UP
+#define KEY_LONG_K3 KEY_3_LONG
 
-#define KEY_DOWN_K4		KEY_4_DOWN
-#define KEY_UP_K4		KEY_4_UP
-#define KEY_LONG_K4		KEY_4_LONG
+#define KEY_DOWN_K4 KEY_4_DOWN
+#define KEY_UP_K4 KEY_4_UP
+#define KEY_LONG_K4 KEY_4_LONG
 
-#define SYS_DOWN_K1K2	KEY_5_DOWN		/* K1 K2 ×éºÏ¼ü */
-#define SYS_UP_K1K2	    KEY_5_UP
-#define SYS_LONG_K1K2	KEY_5_LONG
+#define SYS_DOWN_K1K2 KEY_5_DOWN /* K1 K2 ç»„åˆé”® */
+#define SYS_UP_K1K2 KEY_5_UP
+#define SYS_LONG_K1K2 KEY_5_LONG
 
-// #define SYS_DOWN_K2K3	KEY_6_DOWN		/* K2 K3 ×éºÏ¼ü */
-// #define SYS_UP_K2K3  	KEY_6_UP
-// #define SYS_LONG_K2K3	KEY_6_LONG
-
-/* °´¼üID, Ö÷ÒªÓÃÓÚbsp_KeyState()º¯ÊıµÄÈë¿Ú²ÎÊı */
+/* é€»è¾‘æŒ‰é”®ç¼–å·ï¼Œä¾› bsp_GetKeyState ç­‰æ¥å£ä½¿ç”¨ã€‚ */
 typedef enum
 {
-	KID_K1 = 0,
-	KID_K2,
-	KID_K3,
-	KID_K4,
-	KID_K5,
-	// KID_K6,
-}KEY_ID_E;
+    KID_K1 = 0,
+    KID_K2,
+    KID_K3,
+    KID_K4,
+    KID_K5,
 
-/*
-	°´¼üÂË²¨Ê±¼ä50ms, µ¥Î»10ms¡£
-	Ö»ÓĞÁ¬Ğø¼ì²âµ½50ms×´Ì¬²»±ä²ÅÈÏÎªÓĞĞ§£¬°üÀ¨µ¯ÆğºÍ°´ÏÂÁ½ÖÖÊÂ¼ş
-	¼´Ê¹°´¼üµçÂ·²»×öÓ²¼şÂË²¨£¬¸ÃÂË²¨»úÖÆÒ²¿ÉÒÔ±£Ö¤¿É¿¿µØ¼ì²âµ½°´¼üÊÂ¼ş
-*/
-#define KEY_FILTER_TIME   5
-#define KEY_LONG_TIME     100			/* µ¥Î»10ms£¬ ³ÖĞø1Ãë£¬ÈÏÎª³¤°´ÊÂ¼ş */
+} KEY_ID_E;
 
-/*
-	Ã¿¸ö°´¼ü¶ÔÓ¦1¸öÈ«¾ÖµÄ½á¹¹Ìå±äÁ¿¡£
-*/
+/* å¸¸è§„æ‰«æå‘¨æœŸä¸º 10 msï¼Œæ¶ˆæŠ–å’Œé•¿æŒ‰å‚æ•°å‡ä»¥æ‰«ææ¬¡æ•°è®¡ã€‚ */
+#define KEY_FILTER_TIME 5
+#define KEY_LONG_TIME 100 /* å•ä½10msï¼Œ æŒç»­1ç§’ï¼Œè®¤ä¸ºé•¿æŒ‰äº‹ä»¶ */
+
+/* æ¯ä¸ªé€»è¾‘é”®ä¿å­˜ä¸€ä»½æ¶ˆæŠ–ã€é•¿æŒ‰ä¸è¿å‘çŠ¶æ€ã€‚ */
 typedef struct
 {
-	/* ÏÂÃæÊÇÒ»¸öº¯ÊıÖ¸Õë£¬Ö¸ÏòÅĞ¶Ï°´¼üÊÖ·ñ°´ÏÂµÄº¯Êı */
-	uint8_t (*IsKeyDownFunc)(void); /* °´¼ü°´ÏÂµÄÅĞ¶Ïº¯Êı,1±íÊ¾°´ÏÂ */
+    uint8_t (*IsKeyDownFunc)(void); /* é¢„ç•™å›è°ƒã€‚å½“å‰æ‰«æç›´æ¥è°ƒç”¨åŒåé™æ€å‡½æ•°ã€‚ */
 
-	uint8_t  Count;				/* ÂË²¨Æ÷¼ÆÊıÆ÷ */
-	uint16_t LongCount;		/* ³¤°´¼ÆÊıÆ÷ */
-	uint16_t LongTime;		/* °´¼ü°´ÏÂ³ÖĞøÊ±¼ä, 0±íÊ¾²»¼ì²â³¤°´ */
-	uint8_t  State;				/* °´¼üµ±Ç°×´Ì¬£¨°´ÏÂ»¹ÊÇµ¯Æğ£© */
-	uint8_t  RepeatSpeed;	/* Á¬Ğø°´¼üÖÜÆÚ */
-	uint8_t  RepeatCount;	/* Á¬Ğø°´¼ü¼ÆÊıÆ÷ */
-}KEY_T;
+    uint8_t Count;       /* æ»¤æ³¢å™¨è®¡æ•°å™¨ */
+    uint16_t LongCount;  /* é•¿æŒ‰è®¡æ•°å™¨ */
+    uint16_t LongTime;   /* æŒ‰é”®æŒ‰ä¸‹æŒç»­æ—¶é—´, 0è¡¨ç¤ºä¸æ£€æµ‹é•¿æŒ‰ */
+    uint8_t State;       /* æŒ‰é”®å½“å‰çŠ¶æ€ï¼ˆæŒ‰ä¸‹è¿˜æ˜¯å¼¹èµ·ï¼‰ */
+    uint8_t RepeatSpeed; /* è¿ç»­æŒ‰é”®å‘¨æœŸ */
+    uint8_t RepeatCount; /* è¿ç»­æŒ‰é”®è®¡æ•°å™¨ */
+} KEY_T;
 
-/*
-	¶¨Òå¼üÖµ´úÂë, ±ØĞë°´ÈçÏÂ´ÎĞò¶¨Ê±Ã¿¸ö¼üµÄ°´ÏÂ¡¢µ¯ÆğºÍ³¤°´ÊÂ¼ş
-
-	ÍÆ¼öÊ¹ÓÃenum, ²»ÓÃ#define£¬Ô­Òò£º
-	(1) ±ãÓÚĞÂÔö¼üÖµ,·½±ãµ÷ÕûË³Ğò£¬Ê¹´úÂë¿´ÆğÀ´Êæ·şµã
-	(2) ±àÒëÆ÷¿É°ïÎÒÃÇ±ÜÃâ¼üÖµÖØ¸´¡£
-*/
+/* äº‹ä»¶ç æŒ‰é”®å·åˆ†ç»„ï¼Œæ‰«æå™¨ç”¨ 3 Ã— é”®å·åŠ  1ã€2ã€3 ç”ŸæˆæŒ‰ä¸‹ã€æ¾å¼€ã€é•¿æŒ‰äº‹ä»¶ã€‚ */
 typedef enum
 {
-	KEY_NONE = 0,			/* 0 ±íÊ¾°´¼üÊÂ¼ş */
+    KEY_NONE = 0, /* 0 è¡¨ç¤ºæ²¡æœ‰å¾…å¤„ç†çš„æŒ‰é”®äº‹ä»¶ */
 
-	KEY_1_DOWN,				/* 1¼ü°´ÏÂ */
-	KEY_1_UP,					/* 1¼üµ¯Æğ */
-	KEY_1_LONG,				/* 1¼ü³¤°´ */
+    KEY_1_DOWN, /* 1é”®æŒ‰ä¸‹ */
+    KEY_1_UP,   /* 1é”®å¼¹èµ· */
+    KEY_1_LONG, /* 1é”®é•¿æŒ‰ */
 
-	KEY_2_DOWN,				/* 2¼ü°´ÏÂ */
-	KEY_2_UP,					/* 2¼üµ¯Æğ */
-	KEY_2_LONG,				/* 2¼ü³¤°´ */
+    KEY_2_DOWN, /* 2é”®æŒ‰ä¸‹ */
+    KEY_2_UP,   /* 2é”®å¼¹èµ· */
+    KEY_2_LONG, /* 2é”®é•¿æŒ‰ */
 
-	KEY_3_DOWN,				/* 3¼ü°´ÏÂ */
-	KEY_3_UP,					/* 3¼üµ¯Æğ */
-	KEY_3_LONG,				/* 3¼ü³¤°´ */
+    KEY_3_DOWN, /* 3é”®æŒ‰ä¸‹ */
+    KEY_3_UP,   /* 3é”®å¼¹èµ· */
+    KEY_3_LONG, /* 3é”®é•¿æŒ‰ */
 
-	KEY_4_DOWN,				/* 4¼ü°´ÏÂ */
-	KEY_4_UP,					/* 4¼üµ¯Æğ */
-	KEY_4_LONG,				/* 4¼ü³¤°´ */
+    KEY_4_DOWN, /* 4é”®æŒ‰ä¸‹ */
+    KEY_4_UP,   /* 4é”®å¼¹èµ· */
+    KEY_4_LONG, /* 4é”®é•¿æŒ‰ */
 
-	/* ×éºÏ¼ü */
-	KEY_5_DOWN,				/* 5¼ü°´ÏÂ */
-	KEY_5_UP,					/* 5¼üµ¯Æğ */
-	KEY_5_LONG,				/* 5¼ü³¤°´ */
+    /* K1 ä¸ K2 åŒæ—¶æŒ‰ä¸‹æ—¶ä½œä¸ºç¬¬ 5 ä¸ªé€»è¾‘é”®ã€‚ */
+    KEY_5_DOWN, /* 5é”®æŒ‰ä¸‹ */
+    KEY_5_UP,   /* 5é”®å¼¹èµ· */
+    KEY_5_LONG, /* 5é”®é•¿æŒ‰ */
 
-	// KEY_6_DOWN,			/* 6¼ü°´ÏÂ */
-	// KEY_6_UP,				/* 6¼üµ¯Æğ */
-	// KEY_6_LONG,			/* 6¼ü³¤°´ */
-}KEY_ENUM;
+} KEY_ENUM;
 
-/* °´¼üFIFOÓÃµ½±äÁ¿ */
-#define KEY_FIFO_SIZE	10
+#define KEY_FIFO_SIZE 10
+
 typedef struct
 {
-	uint8_t Buf[KEY_FIFO_SIZE];		/* ¼üÖµ»º³åÇø */
-	uint8_t Read;						/* »º³åÇø¶ÁÖ¸Õë1 */
-	uint8_t Write;					/* »º³åÇøĞ´Ö¸Õë */
-	uint8_t Read2;					/* »º³åÇø¶ÁÖ¸Õë2 */
-}KEY_FIFO_T;
+    uint8_t Buf[KEY_FIFO_SIZE]; /* é”®å€¼ç¼“å†²åŒº */
+    uint8_t Read;               /* ç¼“å†²åŒºè¯»æŒ‡é’ˆ1 */
+    uint8_t Write;              /* ç¼“å†²åŒºå†™æŒ‡é’ˆ */
 
-/* ¹©Íâ²¿µ÷ÓÃµÄº¯ÊıÉùÃ÷ */
+} KEY_FIFO_T;
+
+/* ä¾›å¤–éƒ¨è°ƒç”¨çš„å‡½æ•°å£°æ˜ */
 void bsp_InitKey(void);
 void bsp_KeyScan10ms(void);
 void bsp_PutKey(uint8_t _KeyCode);
 uint8_t bsp_GetKey(void);
-uint8_t bsp_GetKey2(void);
+
 uint8_t bsp_GetKeyState(KEY_ID_E _ucKeyID);
-void bsp_SetKeyParam(uint8_t _ucKeyID, uint16_t _LongTime, uint8_t  _RepeatSpeed);
+void bsp_SetKeyParam(uint8_t _ucKeyID, uint16_t _LongTime, uint8_t _RepeatSpeed);
 void bsp_ClearKey(void);
 
 #endif
-
-/************************************** iRobotTribe (END OF FILE) **************************************/

@@ -105,18 +105,25 @@ UALEVENT;
 #define SPI_DEACTIVE                    1
 #define SPI_ACTIVE                      0
 
+/* 主循环和 EtherCAT 回调共用 SPI3。分组 4 下屏蔽优先级 1 及以下的 PDI、SYNC 等中断，
+ * 保留优先级 0 的 ADC1 和 TIM6，两者都不能访问 SPI3。嵌套退出时恢复 BASEPRI，不改 PRIMASK。 */
+static inline uint32_t esc_spi_lock(void)
+{
+    uint32_t saved = __get_BASEPRI();
+    __set_BASEPRI_MAX(1U << (8U - __NVIC_PRIO_BITS));
+    __DSB();
+    __ISB();
+    return saved;
+}
+
+static inline void esc_spi_unlock(uint32_t saved)
+{
+    __DSB();
+    __set_BASEPRI(saved);
+    __ISB();
+}
+
 #if INTERRUPTS_SUPPORTED
-/*-----------------------------------------------------------------------------------------
-------
-------    Global Interrupt setting
-------
------------------------------------------------------------------------------------------*/
-
-#define DISABLE_GLOBAL_INT           	   __disable_irq()			
-#define ENABLE_GLOBAL_INT           	   __enable_irq()				
-#define DISABLE_AL_EVENT_INT               DISABLE_GLOBAL_INT
-#define ENABLE_AL_EVENT_INT                ENABLE_GLOBAL_INT
-
 /*-----------------------------------------------------------------------------------------
 ------
 ------    ESC Interrupt
@@ -238,7 +245,7 @@ UALEVENT         EscALEvent;            //contains the content of the ALEvent re
 static void GetInterruptRegister(void)
 {
 #if AL_EVENT_ENABLED
-    DISABLE_AL_EVENT_INT;
+    const uint32_t saved_mask = esc_spi_lock();
 #endif
 	
     /* select the SPI */
@@ -249,7 +256,7 @@ static void GetInterruptRegister(void)
 	
     LAN9252_CS_HIGH();
 #if AL_EVENT_ENABLED
-    ENABLE_AL_EVENT_INT;
+    esc_spi_unlock(saved_mask);
 #endif
 }
 
@@ -281,21 +288,24 @@ static void ISR_GetInterruptRegister(void)
 
 UINT8 HW_Init(void)
 {
-    UINT16 intMask;
+    extern volatile uint8_t axis_esc_fault;
+    unsigned attempts = 0;
+    UINT32 intMask;
 	UINT32 data;
     
 	//RST_Configuration();
     //RST_ESC;
-	//HAL_Delay(100);	//��ʱ����ֹ9252δ��λ��
+	//HAL_Delay(100);	//延时，防止9252未复位好
 	//RST_ESCEND;
 
 
 	HAL_Delay(100);
-	bsp_lan9252_test();// ����PDI�ӿ�
+	bsp_lan9252_test();// 测试PDI接口
 
 	do
     {
-    	intMask = 0x0093;
+        if (axis_esc_fault || ++attempts > 32u) { axis_esc_fault = 1; return 1; }
+        intMask = 0x0093;
         HW_EscWriteDWord(intMask, ESC_AL_EVENTMASK_OFFSET);
         intMask = 0;
         HW_EscReadDWord(intMask, ESC_AL_EVENTMASK_OFFSET);
@@ -333,11 +343,6 @@ UINT8 HW_Init(void)
     START_ECAT_TIMER;
   
 	
-#if INTERRUPTS_SUPPORTED
-    /* enable all interrupts */
-    ENABLE_GLOBAL_INT;
-#endif
-
     return 0;
 }
 
@@ -444,9 +449,9 @@ void HW_EscRead( MEM_ADDR *pData, UINT16 Address, UINT16 Len )
             }
         }
 
-       DISABLE_AL_EVENT_INT;
+       const uint32_t saved_mask = esc_spi_lock();
        SPIReadDRegister(pTmpData,Address,i);				
-       ENABLE_AL_EVENT_INT;
+       esc_spi_unlock(saved_mask);
 
        Len -= i;
        pTmpData += i;
@@ -548,10 +553,10 @@ void HW_EscWrite( MEM_ADDR *pData, UINT16 Address, UINT16 Len )
             }
         }
 
-        DISABLE_AL_EVENT_INT;       
+        const uint32_t saved_mask = esc_spi_lock();
         /* start transmission */
         SPIWriteRegister(pTmpData, Address, i);
-        ENABLE_AL_EVENT_INT;
+        esc_spi_unlock(saved_mask);
 
         /* next address */
         Len -= i;
@@ -654,27 +659,39 @@ void EcatIsr(void)
  \brief    Interrupt service routine for the interrupts from SYNC0
 *////////////////////////////////////////////////////////////////////////////////////////
 
+#include "axis_board.h"
+/**
+ * @brief  分派 PDI 和同步事件，记录中断耗时峰值。
+ * @param[in] GPIO_Pin HAL 上报的中断引脚掩码
+ * @note   SYNC0 先检查时序，再交给 SSC 处理过程数据。
+ */
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
+  uint32_t start = DWT->CYCCNT;
+  uint32_t dispatch = start-axis_exti_start;
+  if (dispatch>axis_bus.peak_exti_dispatch) axis_bus.peak_exti_dispatch=dispatch;
+  if (axis_esc_fault) return;
   if(GPIO_Pin==ECAT_INT_Pin)
   {		
     PDI_Isr();
-    /* reset the interrupt flag */
-    ACK_ESC_INT; 		
+    uint32_t elapsed = DWT->CYCCNT - start;
+    if (elapsed > axis_bus.peak_pdi_irq) axis_bus.peak_pdi_irq = elapsed;
     return;
   }
   else if(GPIO_Pin==SYNC0_Pin)
   {	
+    axis_net_sync(start);
     Sync0_Isr();
-    /* reset the interrupt flag */
-    ACK_SYNC0_INT;		
+    uint32_t elapsed = DWT->CYCCNT - start;
+    if (elapsed > axis_bus.peak_sync_irq) axis_bus.peak_sync_irq = elapsed;
 	return;
   }	
   else if(GPIO_Pin==SYNC1_Pin)
   {	
+    ++axis_bus.sync1_count;
     Sync1_Isr();
-    /* reset the interrupt flag */
-    ACK_SYNC1_INT;		
+    uint32_t elapsed = DWT->CYCCNT - start;
+    if (elapsed > axis_bus.peak_sync_irq) axis_bus.peak_sync_irq = elapsed;
 	return;
   }
 }

@@ -29,14 +29,10 @@ extern "C" {
 #include "main.h"
 
 /* USER CODE BEGIN Includes */
-#define ANOLOG_SAMPLES  	5 		// sample times for one channel
-#define ANOLOG_CHANNELS  	6 		// total channels need to sample by ADC2
-#define ANOLOG_LENGTH   	ANOLOG_SAMPLES*ANOLOG_CHANNELS 		//DMA bytes need to transfer
-
-extern uint16_t adc2_dma_value[ANOLOG_SAMPLES][ANOLOG_CHANNELS];
+void bsp_adc_temperature_init(void);
 /* USER CODE END Includes */
 
-extern ADC_HandleTypeDef hadc1;
+extern ADC_HandleTypeDef hadc1, hadc2;
 
 /* USER CODE BEGIN Private defines */
 

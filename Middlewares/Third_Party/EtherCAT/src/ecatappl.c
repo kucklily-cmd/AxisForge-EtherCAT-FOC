@@ -604,10 +604,7 @@ void MainLoop(void)
        COE_Main();
        CheckIfEcatError();
 
-    if(bEcatInputUpdateRunning)
-    {
-        CiA402_StateMachine();
-    }
+    /* 应用层锁存指令后，由 ADC 中断推进 CiA 402 状态机。 */
 }
 
 /*The main function was moved to the application files.*/

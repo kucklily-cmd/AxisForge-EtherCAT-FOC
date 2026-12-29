@@ -294,7 +294,7 @@ NOTE: this feature is implemented according to ETG.1020 */
 /** 
 EMERGENCY_SUPPORTED: If this define is set the slave stack supports emergency messages. COE_SUPPORTED or SOE_SUPPORTED shall be enabled */
 #ifndef EMERGENCY_SUPPORTED
-#define EMERGENCY_SUPPORTED                       0 //This define was already evaluated by ET9300 Project Handler(V. 1.3.3.0)!
+#define EMERGENCY_SUPPORTED                       1
 #endif
 
 /** 
@@ -794,7 +794,7 @@ MAX_DIAG_MSG: Number of diagnosis message ringbuffer */
 /** 
 MAX_EMERGENCIES: Number of emergencies supported in parallel */
 #ifndef MAX_EMERGENCIES
-#define MAX_EMERGENCIES                           0x1
+#define MAX_EMERGENCIES                           4
 #endif
 
 /** 
@@ -832,43 +832,43 @@ SERIAL_NUMBER: Object 0x1018 SI4 (EtherCAT product serial number) */
 /** 
 DEVICE_PROFILE_TYPE: Slave device type (Object 0x1000)  */
 #ifndef DEVICE_PROFILE_TYPE
-#define DEVICE_PROFILE_TYPE                       0x00001389
+#define DEVICE_PROFILE_TYPE                       0x00000192
 #endif
 
 /** 
 DEVICE_NAME: Name of the slave device (Object 0x1008) */
 #ifndef DEVICE_NAME
-#define DEVICE_NAME                               "SSC-Device"
+#define DEVICE_NAME                               "AxisForge"
 #endif
 
 /** 
 DEVICE_NAME_LEN: Length of 'DEVICE_NAME' without '\0' */
 #ifndef DEVICE_NAME_LEN
-#define DEVICE_NAME_LEN                           0xA
+#define DEVICE_NAME_LEN                           9
 #endif
 
 /** 
 DEVICE_HW_VERSION: Hardware version of the slave device (Object 0x1009) */
 #ifndef DEVICE_HW_VERSION
-#define DEVICE_HW_VERSION                         "n.a."
+#define DEVICE_HW_VERSION                         "1.4.0"
 #endif
 
 /** 
 DEVICE_HW_VERSION_LEN: Length of 'DEVICE_HW_VERSION' without '\0' */
 #ifndef DEVICE_HW_VERSION_LEN
-#define DEVICE_HW_VERSION_LEN                     0x4
+#define DEVICE_HW_VERSION_LEN                     5
 #endif
 
 /** 
 DEVICE_SW_VERSION: Software version of the slave device (Object 0x100A) */
 #ifndef DEVICE_SW_VERSION
-#define DEVICE_SW_VERSION                         "5.11"
+#define DEVICE_SW_VERSION                         "1.2.0"
 #endif
 
 /** 
 DEVICE_SW_VERSION_LEN: Length of 'DEVICE_SW_VERSION' without '\0' */
 #ifndef DEVICE_SW_VERSION_LEN
-#define DEVICE_SW_VERSION_LEN                     0x4
+#define DEVICE_SW_VERSION_LEN                     5
 #endif
 
 /** 
@@ -951,7 +951,7 @@ MAX_PD_OUTPUT_SIZE: Maximum size of the process output data (Sync Manager 2) for
 MIN_PD_CYCLE_TIME: Minimum cycle time in ns the slave is supporting <br>
 (entry 0x1C32:05 or entry 0x1C33:05) */
 #ifndef MIN_PD_CYCLE_TIME
-#define MIN_PD_CYCLE_TIME                       50000 //0x7A120 //50us
+#define MIN_PD_CYCLE_TIME                       500000
 #endif
 
 /** 

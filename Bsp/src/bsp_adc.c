@@ -1,117 +1,116 @@
-/*************************************************************************************************
-*   File Name            : bsp_adc.c
-*   File Descriptions    : board support package for led light
-*   Kernel Architecture  : Cortex-M4
-*   MCU Series           : STM32G474
-*
-*   (c) Copyright 2026-2036 iRobotTribe Technology Co.,Ltd.
-*   All Rights Reserved.
-*
-*   iRobotTribe Confidential. This software is owned or controlled by iRobotTribe and may only be
-*   used strictly in accordance with the applicable license terms. By expressly
-*   accepting such terms or by downloading, installing, activating and/or otherwise
-*   using the software, you are agreeing that you have read, and that you agree to
-*   comply with and are bound by, such license terms. If you do not agree to be
-*   bound by the applicable license terms, then you may not retain, install,
-*   activate or otherwise use the software.
-*
-*   Revision History:
-*
-*   Version     Date          Author           Descriptions
-*   ---------   ----------    ------------     ---------------
-*   0.0.1       2026-3-17     iRobotTribe       First version;
-
-*************************************************************************************************/
-
+/**
+ * @file   bsp_adc.c
+ * @brief  ADC2 温度采样与母线电压读取
+ */
 #include "bsp_adc.h"
 #include <math.h>
 
-volatile int16_t phase_a_adc_offset = 0;
-volatile int16_t phase_b_adc_offset = 0;
-volatile int16_t phase_c_adc_offset = 0;
+#include "axis_board.h"
+#include "axis_supervisor.h"
 
+static volatile uint16_t pair[2];
+static volatile uint8_t ready, failed, busy;
+static volatile uint32_t completed;
 
 /**
-***********************************************************************
-* @brief:      bsp_avg_filter(ANOLOG_INDEX_E channel)
-* @param[in]:  channel adc通道
-* @retval:     value with filted
-* @details:    均值滤波
-***********************************************************************
-**/
-uint16_t bsp_avg_filter(ANOLOG_INDEX_E channel)
+ * @brief  发布一组已完成的双路温度采样。
+ * @param[in] dma   HAL 回调句柄
+ * @note   记录毫秒时间戳，置就绪标志并释放忙标志。
+ */
+static void complete(DMA_HandleTypeDef *dma)
 {
-    uint16_t i, temp = 0U;
-    for (i=0; i<ANOLOG_SAMPLES; i++)
-    {
-        temp += adc2_dma_value[i][channel];
-    }
-    return (temp/ANOLOG_SAMPLES);
+    (void)dma;
+    completed = HAL_GetTick();
+    __DMB();
+    ready = 1;
+    busy = 0;
 }
-/*
-*********************************************************************************************************
-*	函 数 名: bsp_adc_bus_voltage
-*	功能说明: 获取母线电压值。
-*	形    参:  none
-*	返 回 值: 单位V
-*********************************************************************************************************
-*/
+
+/**
+ * @brief  锁存温度采样的 DMA 错误。
+ * @param[in] dma   HAL 回调句柄
+ * @note   置失败标志，后续轮询报告异常。
+ */
+static void dma_fault(DMA_HandleTypeDef *dma)
+{
+    (void)dma;
+    failed = 1;
+}
+
+/**
+ * @brief  为 ADC2 规则组配置双通道 DMA 接收。
+ * @note   注册回调并启动 DMA，启动失败时置错误标志。
+ * @note   校准后、开启注入组前配置一次。规则组不启用 ADC2 EOC/OVR 中断，
+ *       独立 DMA TC 每次仅交付一个双通道帧，绝不从此处清除 JEOS。
+ */
+void bsp_adc_temperature_init(void)
+{
+    DMA_HandleTypeDef *d = hadc2.DMA_Handle;
+    d->XferCpltCallback = complete;
+    d->XferHalfCpltCallback = NULL;
+    d->XferErrorCallback = dma_fault;
+    if (HAL_DMA_Start_IT(d, (uint32_t)&ADC2->DR, (uint32_t)pair, 2) != HAL_OK)
+    {
+        failed = 1;
+        return;
+    }
+    ADC2->CFGR |= ADC_CFGR_DMAEN | ADC_CFGR_DMACFG;
+}
+
+/**
+ * @brief  取走上一组温度样本，按需启动下一组转换。
+ * @param[out] raw 电机及板温 ADC 采样码
+ * @param[out] stamp  采样时间戳（ms）
+ * @param[in] request  非零时请求采样
+ * @return 有新数据时写 raw 和 stamp（ms）并返回 1，无新数据返回 0，异常返回 -1。
+ * @note   只有前台会触发下一次扫描。上一帧未取走时 DMA 不会复写。
+ */
+int bsp_adc_temperature_poll(uint16_t raw[2], uint32_t *stamp, int request)
+{
+    if (failed || (ADC2->ISR & ADC_ISR_OVR) || hadc2.DMA_Handle->ErrorCode)
+    {
+        return -1;
+    }
+    int fresh = ready;
+    if (fresh)
+    {
+        __DMB();
+        raw[0] = pair[0];
+        raw[1] = pair[1];
+        *stamp = completed;
+        ready = 0;
+    }
+    if (request && !busy && !ready && !(ADC2->CR & ADC_CR_ADSTART))
+    {
+        busy = 1;
+        ADC2->CR |= ADC_CR_ADSTART;
+    }
+    return fresh;
+}
+
+/**
+ * @brief  读取最近一次校准和滤波后的母线电压。
+ * @return 返回电压（V），样本无效时返回 NAN。
+ */
 float bsp_adc_bus_voltage(void)
 {
-    uint16_t adcValue;
-    adcValue = bsp_avg_filter(VOLT_BUS);
-    return adcValue * U_SCALE;//((volt*3.3/4095)32/2)
+    return axis_sense.bus_valid ? axis_sense.bus_v : NAN;
 }
 
-/*
-*********************************************************************************************************
-*	函 数 名: bsp_adc_drv_temperature
-*	功能说明: 获取驱动板温度。
-*	形    参:  none
-*	返 回 值: 
-*********************************************************************************************************
-*/
+/**
+ * @brief  读取驱动板温度。
+ * @return 返回温度（℃），无效或过期时返回 NAN。
+ */
 float bsp_adc_drv_temperature(void)
 {
-    uint16_t adcValue;
-    float R_ntc;
-    adcValue = bsp_avg_filter(NTC_DRIVER);
-    if (adcValue > 4095) 
-    {
-        adcValue = 4095;
-    }
-    
-    // 分压计算: R_ntc = R_pullup * (ADC / (4095 - ADC))
-    R_ntc = 10000.0f * ((float)adcValue / (4095 - adcValue));
-        // 防止对数计算错误
-    if (R_ntc > 0) 
-    {
-        // B 值方程: T = 1 / (1/T25 + (1/B) * ln(R/R25))
-        float steinhart = logf(R_ntc / 10000.0f) / 3380.0f;
-        steinhart += 1.0f / 298.15f;
-        float temperatureK = 1.0f / steinhart;
-        return temperatureK - 273.15f; // 转换为摄氏度
-    }
-    else
-    {
-        return -999.9f;//error
-    }
-    
+    return axis_temperature_read(1);
 }
 
-/*
-*********************************************************************************************************
-*	函 数 名: bsp_adc_motor_temperature
-*	功能说明: 获取电机温度。
-*	形    参:  none
-*	返 回 值: 
-*********************************************************************************************************
-*/
+/**
+ * @brief  读取电机温度。
+ * @return 返回温度（℃），无效或过期时返回 NAN。
+ */
 float bsp_adc_motor_temperature(void)
 {
-    return bsp_avg_filter(NTC_MOTOR);
+    return axis_temperature_read(0);
 }
-
-
-
-/************************************ iRobotTribe (END OF FILE) ************************************/

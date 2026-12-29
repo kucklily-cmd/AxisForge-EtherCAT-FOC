@@ -1,306 +1,282 @@
-/*************************************************************************************************
-*   File Name            : bsp_spi_lan9252.c
-*   File Descriptions    : low-level driver for ethercat slave(lan9252)
-*   Kernel Architecture  : Cortex-M4
-*   MCU Series           : STM32G474
-*
-*   (c) Copyright 2026-2036 iRobotTribe Technology Co.,Ltd.
-*   All Rights Reserved.
-*
-*   iRobotTribe Confidential. This software is owned or controlled by iRobotTribe and may only be
-*   used strictly in accordance with the applicable license terms. By expressly
-*   accepting such terms or by downloading, installing, activating and/or otherwise
-*   using the software, you are agreeing that you have read, and that you agree to
-*   comply with and are bound by, such license terms. If you do not agree to be
-*   bound by the applicable license terms, then you may not retain, install,
-*   activate or otherwise use the software.
-*
-*   Revision History:
-*
-*   Version     Date          Author           Descriptions
-*   ---------   ----------    ------------     ---------------
-*   0.0.1       2026-3-17     iRobotTribe       First version;
-
-*************************************************************************************************/
-
+/**
+ * @file   bsp_spi_lan9252.c
+ * @brief  LAN9252 的 SPI3 寄存器访问
+ */
 #include "bsp.h"
 #include "spi.h"
 #include "ecat_def.h"
 
+#define Dummy_Byte 0xFF
+#include "axis_board.h"
+#include <string.h>
 
+/**
+ * @brief  在单字节时间预算内轮询 SPI3 状态。
+ * @param[in] flag  掩码
+ * @param[in] value  期望值
+ * @param[in] start  本字节起始周期数
+ * @return 就绪返回 1，异常或超时则锁存故障并返回 0。
+ * @note   EXTI 中不用系统滴答计时。每个阶段最多轮询 128 次，收发共用 60 μs，含 ADC 抢占时间。
+ */
+static int esc_wait(uint32_t flag, uint32_t value, uint32_t start)
+{
+    for (unsigned i = 0; i < 128; ++i)
+    {
+        uint32_t status = SPI3->SR;
+        if (status & (SPI_SR_OVR | SPI_SR_MODF | SPI_SR_FRE))
+        {
+            break;
+        }
+        if (DWT->CYCCNT - start >= TIMER1_CLK_MHz * 60u)
+        {
+            break;
+        }
+        if ((status & flag) == value)
+        {
+            return 1;
+        }
+    }
+    axis_esc_fault = 1;
+    ++axis_bus.spi_errors;
+    LAN9252_CS_HIGH();
+    /* 丢弃半包并清 OVR。不得在半个 CSR/PRAM 事务中自动重发。 */
+    SPI3->CR1 &= ~SPI_CR1_SPE;
+    for (unsigned n = 0; n < 4 && (SPI3->SR & SPI_SR_RXNE); ++n)
+    {
+        (void)*(volatile uint8_t *)&SPI3->DR;
+    }
+    (void)SPI3->SR;
+    return 0;
+}
 
-#define Dummy_Byte                      0xFF
-#define SPI_FAST_RW
+/**
+ * @brief  在 SPI3 上全双工交换一个字节。
+ * @param[in] value  待发字节
+ * @return 返回接收值，失败返回 0 并置 axis_esc_fault。
+ */
+static uint8_t exchange(uint8_t value)
+{
+    if (axis_esc_fault)
+    {
+        return 0;
+    }
+    uint32_t start = DWT->CYCCNT;
+    SPI3->CR1 |= SPI_CR1_SPE;
+    if (!esc_wait(SPI_SR_TXE, SPI_SR_TXE, start))
+    {
+        return 0;
+    }
+    *(volatile uint8_t *)&SPI3->DR = value;
+    if (!esc_wait(SPI_SR_RXNE, SPI_SR_RXNE, start))
+    {
+        return 0;
+    }
+    uint8_t data = *(volatile uint8_t *)&SPI3->DR;
+    return esc_wait(SPI_SR_BSY, 0, start) ? data : 0;
+}
 
-/*******************************************************************************
-* Function Name  : SPIWrite
-* Description    : Wire byte data to lan9252
-* Input          : - data: the data send to LAN9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
+/**
+ * @brief  向 LAN9252 发送一个字节。
+ * @param[in] data  待发字节
+ * @note   丢弃同时收到的字节，异常由 axis_esc_fault 指示。
+ */
 void SPIWriteByte(uint8_t data)
 {
-	HAL_SPI_Transmit(&hspi3, &data, 1, 2000);
-}
-/*******************************************************************************
-* Function Name  : SPIRead
-* Description    : read byte data from lan9252
-* Input          : none
-* Output         : none
-* Return         : data: read from lan9252
-* Attention		 : None
-*******************************************************************************/
-uint8_t SPIReadByte(void)
-{
-    uint8_t data;   
-    HAL_SPI_Receive(&hspi3, &data, 1, 2000);
-    return (data);	
+    (void)exchange(data);
 }
 
-/*******************************************************************************
-* Function Name  : SPIReadDWord
-* Description    : read word data from lan9252
-* Input          : Address��the addreoss to be read from lan9252
-* Output         : none
-* Return         : data: word data from lan9252
-* Attention		 : None
-*******************************************************************************/
-uint32_t SPIReadDWord (uint16_t Address)
+/**
+ * @brief  发送占位字节以产生接收时钟。
+ * @return 返回接收字节，故障时返回 0。
+ */
+uint8_t SPIReadByte(void)
+{
+    return exchange(Dummy_Byte);
+}
+
+/**
+ * @brief  通过快速读命令访问 LAN9252 直接寄存器。
+ * @param[in] Address  寄存器地址
+ * @return 返回低字节在前拼成的 32 位值。
+ */
+uint32_t SPIReadDWord(uint16_t Address)
 {
     UINT32_VAL dwResult;
     UINT16_VAL wAddr;
-	
-    wAddr.Val  = Address;
-    //Assert CS line
+
+    wAddr.Val = Address;
+
     LAN9252_CS_LOW();
 
-#ifdef SPI_FAST_RW 
-    uint8_t tx_data[4],rx_data[4];	
-    tx_data[0] = CMD_FAST_READ;
-    tx_data[1] = wAddr.byte.HB;
-    tx_data[2] = wAddr.byte.LB;
-    tx_data[3] = CMD_FAST_READ_DUMMY;
-    HAL_SPI_Transmit(&hspi3, tx_data, 4, 100);
+    SPIWriteByte(CMD_FAST_READ);
 
-    HAL_SPI_Receive(&hspi3, rx_data, 4, 10);
-    dwResult.byte.LB = rx_data[0];
-    dwResult.byte.HB = rx_data[1];
-    dwResult.byte.UB = rx_data[2];
-    dwResult.byte.MB = rx_data[3];
-#else    
-    //Write Command
-     SPIWriteByte(CMD_FAST_READ);
-    //Write Address
     SPIWriteByte(wAddr.byte.HB);
     SPIWriteByte(wAddr.byte.LB);
-    //Dummy Byte
+
     SPIWriteByte(CMD_FAST_READ_DUMMY);
-    
-    //Read Bytes
+
     dwResult.byte.LB = SPIReadByte();
     dwResult.byte.HB = SPIReadByte();
     dwResult.byte.UB = SPIReadByte();
     dwResult.byte.MB = SPIReadByte();
-#endif    
-    //De-Assert CS line
+
     LAN9252_CS_HIGH();
-   
+
     return dwResult.Val;
 }
 
-/*******************************************************************************
-* Function Name  : SPIWriteDWord
-* Description    : write Word lan9252 in 
-* Input          : Address the address write to lan9252
-										val��the data write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIWriteDWord (uint16_t Address, uint32_t Val)
+/**
+ * @brief  通过串行写命令访问 LAN9252 直接寄存器。
+ * @param[in] Address  寄存器地址
+ * @param[in] Val   32 位数据
+ * @note   向目标地址依次发送四个字节。
+ */
+void SPIWriteDWord(uint16_t Address, uint32_t Val)
 {
     UINT32_VAL dwData;
     UINT16_VAL wAddr;
-    
 
-    wAddr.Val  = Address;
+    wAddr.Val = Address;
     dwData.Val = Val;
-    //Assert CS line
+
     LAN9252_CS_LOW();
-    
-#ifdef SPI_FAST_RW 
-    uint8_t tx_data[7];
-    tx_data[0] = CMD_SERIAL_WRITE;
-    tx_data[1] = wAddr.byte.HB;
-    tx_data[2] = wAddr.byte.LB;
-    tx_data[3] = dwData.byte.LB;
-    tx_data[4] = dwData.byte.HB;
-    tx_data[5] = dwData.byte.UB;
-    tx_data[6] = dwData.byte.MB;
-    HAL_SPI_Transmit(&hspi3, tx_data, 7, 10);
-#else
-    //Write Command
+
     SPIWriteByte(CMD_SERIAL_WRITE);
-    //Write Address
+
     SPIWriteByte(wAddr.byte.HB);
     SPIWriteByte(wAddr.byte.LB);
-    //Write Bytes
+
     SPIWriteByte(dwData.byte.LB);
     SPIWriteByte(dwData.byte.HB);
     SPIWriteByte(dwData.byte.UB);
     SPIWriteByte(dwData.byte.MB);
-#endif    
 
-    //De-Assert CS line
     LAN9252_CS_HIGH();
 }
-/*******************************************************************************
-* Function Name  : SPISendAddr
-* Description    : write address to lan9252
-* Input          : Address��the address write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPISendAddr (uint16_t Address)
+
+/**
+ * @brief  在已选中设备的事务中发送地址。
+ * @param[in] Address   16 位地址
+ * @note   先发高字节，再发低字节。
+ */
+void SPISendAddr(uint16_t Address)
 {
-    UINT16_VAL wAddr;    
+    UINT16_VAL wAddr;
 
-    wAddr.Val  = Address;
+    wAddr.Val = Address;
 
-#ifdef SPI_FAST_RW 
-    uint8_t tx_data[2];    
-    tx_data[0] = wAddr.byte.HB;
-    tx_data[1] = wAddr.byte.LB;
-    HAL_SPI_Transmit(&hspi3, tx_data, 2, 10);
-#else
-    //Write Address
     SPIWriteByte(wAddr.byte.HB);
     SPIWriteByte(wAddr.byte.LB);
-#endif
 }
 
-/*******************************************************************************
-* Function Name  : SPIReadBurstMode
-* Description    : Read word from lan9252 in burst mode
-* Input          : none
-* Output         : none
-* Return         : word data from lan9252
-* Attention		 : None
-*******************************************************************************/
-UINT32 SPIReadBurstMode ()
+/**
+ * @brief  在突发读事务中接收四字节。
+ * @return 返回按小端序拼接的 32 位数据。
+ */
+UINT32 SPIReadBurstMode()
 {
     UINT32_VAL dwResult;
 
-#ifdef SPI_FAST_RW
-    uint8_t rx_data[4];    
-    HAL_SPI_Receive(&hspi3, rx_data, 4, 10);
-    dwResult.byte.LB = rx_data[0];
-    dwResult.byte.HB = rx_data[1];
-    dwResult.byte.UB = rx_data[2];
-    dwResult.byte.MB = rx_data[3];
-#else
-    //Read Bytes
     dwResult.byte.LB = SPIReadByte();
     dwResult.byte.HB = SPIReadByte();
     dwResult.byte.UB = SPIReadByte();
-    dwResult.byte.MB = SPIReadByte();    
-#endif
+    dwResult.byte.MB = SPIReadByte();
     return dwResult.Val;
 }
 
-/*******************************************************************************
-* Function Name  : SPIWriteBurstMode
-* Description    : write data to lan9252 in burst mode
-* Input          : val��the data write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIWriteBurstMode (uint32_t Val)
+/**
+ * @brief  在突发写事务中发送四字节。
+ * @param[in] Val  待发的 32 位数据
+ * @note   按小端序写入当前事务。
+ */
+void SPIWriteBurstMode(uint32_t Val)
 {
     UINT32_VAL dwData;
     dwData.Val = Val;
 
-#ifdef SPI_FAST_RW    
-    uint8_t tx_data[4];
-    tx_data[0] = dwData.byte.LB;
-    tx_data[1] = dwData.byte.HB;
-    tx_data[2] = dwData.byte.UB;
-    tx_data[3] = dwData.byte.MB;
-    HAL_SPI_Transmit(&hspi3, tx_data, 4, 10);
-#else
-    //Write Bytes
     SPIWriteByte(dwData.byte.LB);
     SPIWriteByte(dwData.byte.HB);
     SPIWriteByte(dwData.byte.UB);
     SPIWriteByte(dwData.byte.MB);
-#endif
 }
 
-
-/*******************************************************************************
-* Function Name  : SPIReadRegUsingCSR
-* Description    : Read data from lan9252 use CSR
-* Input          : ReadBuffer:data buf 
-									 Address��the reg address write to lan9252
-										Count:the number write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
+/**
+ * @brief  经 CSR 间接读取 ESC 寄存器。
+ * @param[out] ReadBuffer  接收缓冲区
+ * @param[in] Address  地址
+ * @param[in] Count  字节数（1～4）
+ * @note   数据写入 ReadBuffer，异常时置 axis_esc_fault。
+ */
 void SPIReadRegUsingCSR(uint8_t *ReadBuffer, uint16_t Address, uint8_t Count)
 {
+    if (!Count || Count > 4u)
+    {
+        axis_esc_fault = 1;
+        return;
+    }
+    memset(ReadBuffer, 0, Count);
+    unsigned attempts = 0;
     UINT32_VAL param32_1 = {0};
     UINT8 i = 0;
     UINT16_VAL wAddr;
     wAddr.Val = Address;
 
+    /* 命令字从低到高依次放地址低字节、高字节、长度和读写命令。 */
     param32_1.v[0] = wAddr.byte.LB;
     param32_1.v[1] = wAddr.byte.HB;
     param32_1.v[2] = Count;
     param32_1.v[3] = ESC_READ_BYTE;
 
-    SPIWriteDWord (ESC_CSR_CMD_REG, param32_1.Val);//send read operation
+    SPIWriteDWord(ESC_CSR_CMD_REG, param32_1.Val);
 
     do
     {
-        param32_1.Val = SPIReadDWord (ESC_CSR_CMD_REG);
-		
-    }while(param32_1.v[3] & ESC_CSR_BUSY);//wait util send finished
+        if (axis_esc_fault || ++attempts > 32u)
+        {
+            ++axis_bus.csr_errors;
+            axis_esc_fault = 1;
+            return;
+        }
+        param32_1.Val = SPIReadDWord(ESC_CSR_CMD_REG);
 
-    param32_1.Val = SPIReadDWord (ESC_CSR_DATA_REG);//read data
+    } while (param32_1.v[3] & ESC_CSR_BUSY);
 
-    
-    for(i=0;i<Count;i++)
-         ReadBuffer[i] = param32_1.v[i];//store data
-   
+    param32_1.Val = SPIReadDWord(ESC_CSR_DATA_REG);
+
+    for (i = 0; i < Count; i++)
+    {
+        ReadBuffer[i] = param32_1.v[i];
+    }
+
     return;
 }
 
-/*******************************************************************************
-* Function Name  : SPIWriteRegUsingCSR
-* Description    : write data to lan9252 use CSR
-* Input          : ReadBuffer:data buf 
-									 Address��the reg address write to lan9252
-										Count:the number write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIWriteRegUsingCSR( uint8_t *WriteBuffer, uint16_t Address, uint8_t Count)
+/**
+ * @brief  经 CSR 间接写入 ESC 寄存器。
+ * @param[in] WriteBuffer  源数据
+ * @param[in] Address  地址
+ * @param[in] Count  字节数（1～4）
+ * @note   提交写命令，异常时置 axis_esc_fault。
+ */
+void SPIWriteRegUsingCSR(uint8_t *WriteBuffer, uint16_t Address, uint8_t Count)
 {
+    if (!Count || Count > 4u)
+    {
+        axis_esc_fault = 1;
+        return;
+    }
+    unsigned attempts = 0;
     UINT32_VAL param32_1 = {0};
     UINT8 i = 0;
     UINT16_VAL wAddr;
 
-    for(i=0;i<Count;i++)
-         param32_1.v[i] = WriteBuffer[i];
+    for (i = 0; i < Count; i++)
+    {
+        param32_1.v[i] = WriteBuffer[i];
+    }
 
-    SPIWriteDWord (ESC_CSR_DATA_REG, param32_1.Val);
-
+    /* 写操作先装载数据再提交命令，读操作则等忙位清零后取数据。 */
+    SPIWriteDWord(ESC_CSR_DATA_REG, param32_1.Val);
 
     wAddr.Val = Address;
 
@@ -309,278 +285,135 @@ void SPIWriteRegUsingCSR( uint8_t *WriteBuffer, uint16_t Address, uint8_t Count)
     param32_1.v[2] = Count;
     param32_1.v[3] = ESC_WRITE_BYTE;
 
-    SPIWriteDWord (0x304, param32_1.Val);
+    SPIWriteDWord(0x304, param32_1.Val);
     do
     {
-        param32_1.Val = SPIReadDWord (0x304);
+        if (axis_esc_fault || ++attempts > 32u)
+        {
+            ++axis_bus.csr_errors;
+            axis_esc_fault = 1;
+            return;
+        }
+        param32_1.Val = SPIReadDWord(0x304);
 
-    }while(param32_1.v[3] & ESC_CSR_BUSY);
+    } while (param32_1.v[3] & ESC_CSR_BUSY);
 
     return;
 }
 
+#include "lan9252_pram.inc"
 
-/*******************************************************************************
-* Function Name  : SPIReadPDRamRegister
-* Description    : read data from lan9252 pd ram
-* Input          : ReadBuffer:data buf 
-									 Address��the reg address write to lan9252
-										Count:the number write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIReadPDRamRegister(uint8_t *ReadBuffer, uint16_t Address, uint16_t Count)
+/**
+ * @brief  从过程数据 RAM 读取指定区间。
+ * @param[out] data  传输缓冲区
+ * @param[in] address  起始地址
+ * @param[in] length  字节数
+ * @note   将读取结果写入 data。
+ */
+void SPIReadPDRamRegister(uint8_t *data, uint16_t address, uint16_t length)
 {
-    UINT32_VAL param32_1 = {0};
-    UINT8 i = 0,nlength, nBytePosition;
-    UINT8 nReadSpaceAvblCount;
+    pram(data, address, length, 0);
+}
 
-//    /*Reset/Abort any previous commands.*/
-    param32_1.Val = (unsigned long int)PRAM_RW_ABORT_MASK;                                                 
+/**
+ * @brief  向过程数据 RAM 写入指定区间。
+ * @param[in] data  源数据
+ * @param[in] address  起始地址
+ * @param[in] length  字节数
+ * @note   通过写 FIFO 发送数据。
+ */
+void SPIWritePDRamRegister(uint8_t *data, uint16_t address, uint16_t length)
+{
+    pram(data, address, length, 1);
+}
 
-    SPIWriteDWord (PRAM_READ_CMD_REG, param32_1.Val);
-
-    /*The host should not modify this field unless the PRAM Read Busy
-    (PRAM_READ_BUSY) bit is a 0.*/
-    do
+/**
+ * @brief  按 ESC 地址选择 CSR 或过程数据 RAM 访问。
+ * @param[in,out] data  缓冲区
+ * @param[in] address  地址
+ * @param[in] length  字节数
+ * @param[in] writing  非零表示写
+ * @note   读失败时清零缓冲区，更新 SPI3 耗时峰值。
+ */
+static void transfer(uint8_t *data, uint16_t address, uint16_t length, int writing)
+{
+    uint32_t start = DWT->CYCCNT;
+    if (address >= 0x1000)
     {
-		param32_1.Val = SPIReadDWord (PRAM_READ_CMD_REG);
-    }while((param32_1.v[3] & PRAM_RW_BUSY_8B));
-
-    /*Write address and length in the EtherCAT Process RAM Read Address and
-     * Length Register (ECAT_PRAM_RD_ADDR_LEN)*/
-    param32_1.w[0] = Address;
-    param32_1.w[1] = Count;
-    SPIWriteDWord (PRAM_READ_ADDR_LEN_REG, param32_1.Val);
-
-    /*Set PRAM Read Busy (PRAM_READ_BUSY) bit(-EtherCAT Process RAM Read Command Register)
-     *  to start read operatrion*/
-    param32_1.Val = PRAM_RW_BUSY_32B; /*TODO:replace with #defines*/
-    SPIWriteDWord (PRAM_READ_CMD_REG, param32_1.Val);
-
-    /*Read PRAM Read Data Available (PRAM_READ_AVAIL) bit is set*/
-    do
-    {			
-		param32_1.Val = SPIReadDWord (PRAM_READ_CMD_REG);		
-    }while(!(param32_1.v[0] & IS_PRAM_SPACE_AVBL_MASK));
-
-    nReadSpaceAvblCount = param32_1.v[1] & PRAM_SPACE_AVBL_COUNT_MASK;
-
-    /*Fifo registers are aliased address. In indexed it will read indexed data reg 0x04, but it will point to reg 0
-     In other modes read 0x04 FIFO register since all registers are aliased*/
-
-    /*get the UINT8 lenth for first read*/
-    //Auto increment is supported in SPIO
-    param32_1.Val = SPIReadDWord (PRAM_READ_FIFO_REG);
-    nReadSpaceAvblCount--;
-    nBytePosition = (Address & 0x03);
-    nlength = (4-nBytePosition) > Count ? Count:(4-nBytePosition);
-    memcpy(ReadBuffer+i ,&param32_1.v[nBytePosition],nlength);
-    Count-=nlength;
-    i+=nlength;
-
-    //Lets do it in auto increment mode
-    LAN9252_CS_LOW();
-    //Write Command
-    SPIWriteByte(CMD_FAST_READ);
-    SPISendAddr(PRAM_READ_FIFO_REG);
-    //Dummy Byte
-    SPIWriteByte(CMD_FAST_READ_DUMMY);
-
-    while(Count)
-    {
-        param32_1.Val = SPIReadBurstMode();
-
-        nlength = Count > 4 ? 4: Count;
-        memcpy((ReadBuffer+i) ,&param32_1,nlength);
-
-        i+=nlength;
-        Count-=nlength;
-        nReadSpaceAvblCount --;
+        pram(data, address, length, writing);
     }
-
-    LAN9252_CS_HIGH();
-
-    return;
-}
-/*******************************************************************************
-* Function Name  : SPIWritePDRamRegister
-* Description    : write data from lan9252 pd ram
-* Input          : ReadBuffer:data buf 
-									 Address��the reg address write to lan9252
-										Count:the number write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIWritePDRamRegister(uint8_t *WriteBuffer, uint16_t Address, uint16_t Count)
-{
-    UINT32_VAL param32_1 = {0};
-    UINT8 i = 0,nlength, nBytePosition,nWrtSpcAvlCount;
-
-//    /*Reset or Abort any previous commands.*/
-    param32_1.Val = PRAM_RW_ABORT_MASK;                                                
-
-    SPIWriteDWord (PRAM_WRITE_CMD_REG, param32_1.Val);
-
-    /*Make sure there is no previous write is pending
-    (PRAM Write Busy) bit is a 0 */
-    do
-    {			
-        param32_1.Val = SPIReadDWord (PRAM_WRITE_CMD_REG);
-
-    }while((param32_1.v[3] & PRAM_RW_BUSY_8B));
-
-    /*Write Address and Length Register (ECAT_PRAM_WR_ADDR_LEN) with the
-    starting UINT8 address and length)*/
-    param32_1.w[0] = Address;
-    param32_1.w[1] = Count;
-
-    SPIWriteDWord (PRAM_WRITE_ADDR_LEN_REG, param32_1.Val);
-
-    /*write to the EtherCAT Process RAM Write Command Register (ECAT_PRAM_WR_CMD) with the  PRAM Write Busy
-    (PRAM_WRITE_BUSY) bit set*/
-
-    param32_1.Val = PRAM_RW_BUSY_32B; /*TODO:replace with #defines*/
-    SPIWriteDWord (PRAM_WRITE_CMD_REG, param32_1.Val);	
-
-    /*Read PRAM write Data Available (PRAM_READ_AVAIL) bit is set*/
-    do
-    {	
-       param32_1.Val = SPIReadDWord (PRAM_WRITE_CMD_REG);
-
-    }while(!(param32_1.v[0] & IS_PRAM_SPACE_AVBL_MASK));
-
-    /*Check write data available count*/
-    nWrtSpcAvlCount = param32_1.v[1] & PRAM_SPACE_AVBL_COUNT_MASK;
-
-    /*Write data to Write FIFO) */ 
-    /*get the byte lenth for first read*/
-    nBytePosition = (Address & 0x03);
-
-    nlength = (4-nBytePosition) > Count ? Count:(4-nBytePosition);
-
-    param32_1.Val = 0;
-    memcpy(&param32_1.v[nBytePosition],WriteBuffer+i, nlength);
-
-    SPIWriteDWord (PRAM_WRITE_FIFO_REG,param32_1.Val);
-
-    nWrtSpcAvlCount--;
-    Count-=nlength;
-    i+=nlength;
-
-    //Auto increment mode
-    LAN9252_CS_LOW();
-
-    //Write Command
-    SPIWriteByte(CMD_SERIAL_WRITE);
-
-    SPISendAddr(PRAM_WRITE_FIFO_REG);
-
-    while(Count)
+    else if (length > 4 || !length || (length == 3) || (address & (length - 1)))
     {
-        nlength = Count > 4 ? 4: Count;
-        param32_1.Val = 0;
-        memcpy(&param32_1, (WriteBuffer+i), nlength);
-
-        SPIWriteBurstMode (param32_1.Val);
-        i+=nlength;
-        Count-=nlength;
-        nWrtSpcAvlCount--;
+        ++axis_bus.csr_errors;
+        axis_esc_fault = 1;
     }
-
-    LAN9252_CS_HIGH();
-    return;
-}
-
-
-/*******************************************************************************
-* Function Name  : SPIReadDRegister
-* Description    : read reg from lan9252 pd ram
-* Input          : ReadBuffer:data buf 
-									 Address��the reg address write to lan9252
-										Count:the number write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIReadDRegister(uint8_t *ReadBuffer, uint16_t Address, uint16_t Count)
-{
-    if (Address >= 0x1000)
+    else if (writing)
     {
-         SPIReadPDRamRegister(ReadBuffer, Address,Count);
+        SPIWriteRegUsingCSR(data, address, (uint8_t)length);
     }
     else
     {
-         SPIReadRegUsingCSR(ReadBuffer, Address,Count);
+        SPIReadRegUsingCSR(data, address, (uint8_t)length);
+    }
+    if (!writing && axis_esc_fault)
+    {
+        memset(data, 0, length);
+    }
+    uint32_t cycles = DWT->CYCCNT - start;
+    if (cycles > axis_bus.peak_spi3)
+    {
+        axis_bus.peak_spi3 = cycles;
     }
 }
 
-/*******************************************************************************
-* Function Name  : SPIWriteRegister
-* Description    : write reg from lan9252 pd ram
-* Input          : ReadBuffer:data buf 
-									 Address��the reg address write to lan9252
-										Count:the number write to lan9252
-* Output         : none
-* Return         : none: 
-* Attention		 : None
-*******************************************************************************/
-void SPIWriteRegister( uint8_t *WriteBuffer, uint16_t Address, uint16_t Count)
+/**
+ * @brief  为协议栈提供统一的 ESC 读入口。
+ * @param[out] data  传输缓冲区
+ * @param[in] address  起始地址
+ * @param[in] length  字节数
+ * @note   写入 data，失败时清零并锁存故障。
+ */
+void SPIReadDRegister(uint8_t *data, uint16_t address, uint16_t length)
 {
-   
-   if (Address >= 0x1000)
-   {
-		SPIWritePDRamRegister(WriteBuffer, Address,Count);
-   }
-   else
-   {
-		SPIWriteRegUsingCSR(WriteBuffer, Address,Count);
-   }
-    
+    transfer(data, address, length, 0);
 }
 
-/*
- * ��    ����LAN9252_ReadID
- * ��    �ܣ�CSR��������LAN9252��оƬID
- * ��ڲ�������
- * ���ڲ�����������оƬID
+/**
+ * @brief  为协议栈提供统一的 ESC 写入口。
+ * @param[in] data  源数据
+ * @param[in] address  地址
+ * @param[in] length  字节数
+ * @note   写入目标区，失败时锁存故障。
+ */
+void SPIWriteRegister(uint8_t *data, uint16_t address, uint16_t length)
+{
+    transfer(data, address, length, 1);
+}
+
+/**
+ * @brief  由 CSR 读取 ESC 标识寄存器。
+ * @return 返回地址 0x0E02 处的两字节标识。
  */
 unsigned long LAN9252_ReadID(void)
 {
-	UINT8 Temp[10] = {0,0,0,0,0,0,0,0,0,0};	  
-	SPIReadRegUsingCSR(Temp, 0x0e02, 2);	    
-	return (Temp[0] | ((UINT32)Temp[1] << 8) | ((UINT32)Temp[2] << 16) | ((UINT32)Temp[3] << 24));	
-	
-}   
-/*
- * ��    ����bsp_lan9252_test
- * ��    �ܣ�����PDI�ӿ�
- * ��ڲ�������
- * ���ڲ�������
+    UINT8 Temp[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    SPIReadRegUsingCSR(Temp, 0x0e02, 2);
+    return (Temp[0] | ((UINT32)Temp[1] << 8) | ((UINT32)Temp[2] << 16) | ((UINT32)Temp[3] << 24));
+}
+
+/**
+ * @brief  上电检查字节序、就绪位和芯片标识。
+ * @note   重试耗尽或访问失败时置 axis_esc_fault。
  */
 void bsp_lan9252_test(void)
 {
-	unsigned long temp = 0;
-
-	//------------------------------------��������ַ64H=87654321
-	temp = SPIReadDWord(0x64);
-	temp = SPIReadDWord(0x64);
-	while(temp != 0x87654321)
-	{
-		temp = SPIReadDWord(0x64);
-        HAL_Delay(3000);
-        debug_print("please connect LAN9252,and restart!!!\r\n");
-	}
-	
-	//------------------------------------�������ַ0e02H=9252
-	temp = LAN9252_ReadID();
-	while(temp != 0x9252)
-	{
-	    temp = LAN9252_ReadID();
-        HAL_Delay(3000);
-        debug_print("please connect LAN9252,and restart!!!\r\n");
-	}
+    for (unsigned retry = 0; retry < 32 && !axis_esc_fault; ++retry)
+    {
+        if (SPIReadDWord(0x64) == 0x87654321u && (SPIReadDWord(0x74) & (1u << 27)) &&
+            (SPIReadDWord(0x50) >> 16) == 0x9252u && LAN9252_ReadID() == 0x9252u)
+        {
+            return;
+        }
+    }
+    axis_esc_fault = 1;
 }
-/************************************ iRobotTribe (END OF FILE) ************************************/

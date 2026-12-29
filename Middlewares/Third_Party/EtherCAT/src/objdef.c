@@ -202,8 +202,7 @@ UINT32 OBJ_GetObjectLength( UINT16 index, UINT8 subindex, OBJCONST TOBJECT OBJME
     {
         if ( objCode == OBJCODE_VAR )
             return 0;
-        else if ((objCode == OBJCODE_ARR)
-            )
+        else if (objCode == OBJCODE_ARR)
         {
 
             /* we have to get the maxSubindex from the actual value of subindex 0,
@@ -257,8 +256,7 @@ UINT32 OBJ_GetObjectLength( UINT16 index, UINT8 subindex, OBJCONST TOBJECT OBJME
             /* for single access subindex 0 is transmitted as UINT8 */
             return 1;
         }
-        else if((objCode == OBJCODE_ARR)
-            )
+        else if(objCode == OBJCODE_ARR)
         {
             return (BIT2BYTE(pObjEntry->pEntryDesc[1].BitLength));
         }
@@ -556,8 +554,7 @@ OBJCONST TSDOINFOENTRYDESC OBJMEM * OBJ_GetEntryDesc(OBJCONST TOBJECT OBJMEM * p
     OBJCONST TSDOINFOENTRYDESC OBJMEM *pEntry;
     UINT8 objCode = (pObjEntry->ObjDesc.ObjFlags & OBJFLAGS_OBJCODEMASK) >> OBJFLAGS_OBJCODESHIFT;
 
-    if ((objCode == OBJCODE_ARR)
-        )
+    if (objCode == OBJCODE_ARR)
     {
         /* object is an array */
         if ( Subindex == 0 )
@@ -628,8 +625,7 @@ UINT16 OBJ_GetEntryOffset(UINT8 subindex, OBJCONST TOBJECT OBJMEM * pObjEntry)
     for (i = 1; i <= subindex; i++)
     {
         /* get the entry description */
-        if ((objCode == OBJCODE_ARR)
-           )
+        if (objCode == OBJCODE_ARR)
             pEntry = &pObjEntry->pEntryDesc[1];
         else
         {
